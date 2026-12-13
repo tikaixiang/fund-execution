@@ -83,7 +83,7 @@
   <h2>Follow one file</h2>
   <ol>
     <li><b>Arrive</b> - push partner uploads over SFTP into <code>landing-&lt;partner&gt;</code>; pull partner is fetched by the collector CronJob through the NAT egress IP partners allow-list.</li>
-    <li><b>Register</b> - `BlobCreated` fires through Event Grid to Service Bus <code>file-received</code>; the router records <b>RECEIVED</b>, hashes (sha256 dedupe), copies the original to <code>raw/</code>, purges landing.</li>
+    <li><b>Register</b> - `BlobCreated` fires through Event Grid to Service Bus <code>file-received</code>; the router records <b>RECEIVED</b>, hashes the file (sha256) and compares it against the <code>sha256</code> column in PostgreSQL (unique per partner; previously processed hash = duplicate, skipped), then copies the original to <code>raw/&lt;partner&gt;/&lt;sha256&gt;/...</code> (hash-keyed, idempotent) and purges landing.</li>
     <li><b>Route</b> - registers → <code>parse</code>; ZIPs → <code>unzip</code>, whose children become tracked files of their own.</li>
     <li><b>Process</b> - KEDA-scaled workers: CSV/XLSX validate → staging → idempotent merge; PDFs → Document Intelligence → key figures with confidence scores.</li>
     <li><b>Finish or fail loudly</b> - success marks <b>LOADED</b>; retries exhaust into the DLQ and the failure handler marks <b>FAILED + reason</b> (low PDF confidence included). Parent ZIP status rolls up from children.</li>
@@ -133,7 +133,7 @@
 <section class="slide">
   <h2>Operator experience</h2>
   <ul>
-    <li><b>File list</b> with RECEIVED / LOADED / FAILED(+reason), filterable by partner and status</li>
+    <li><b>File list</b> with RECEIVED / LOADED / FAILED(+reason), filterable by partner and status - including how many files each partner has delivered today</li>
     <li><b>Reprocess</b> any file, any time - staging-table merge keyed by sha256 + file_id makes repeats safe</li>
     <li><b>Download original</b> - UI authorises, short-lived single-blob SAS, browser fetches directly from storage; the API never proxies bytes (no pod timeouts, no double transfer)</li>
     <li><b>AI assistant</b> - embedded chat panel answering “which partners failed today?” via read-only, RBAC-scoped API tools. No free-form SQL; prompts audited in app code</li>
