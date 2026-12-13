@@ -7,6 +7,8 @@ The presentation for this submission can be found in the docs directory: [docs/p
 ## Run it
 **Prerequisites:**
 - Terraform: 1.17.3
+- `kubectl` (for applying the `infra/k8s/` manifests and for cluster access)
+- Azure CLI with the `kubelogin` plugin (`az aks get-credentials --format exec`) for authenticated cluster access
 
 **Steps:**
 
