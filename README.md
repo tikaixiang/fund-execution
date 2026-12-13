@@ -1,9 +1,11 @@
 # Fund Execution
 
+**Testing status:** this repo was produced for a take-home assignment, and the code in it has not been live-tested against Azure. It has been validated statically (`terraform validate`, the mocked `terraform test` suites in `infra/terraform/tests/`, and YAML/schema checks on the manifests and diagrams), but no end-to-end `terraform apply` or runtime deployment has been performed - there was no Azure subscription available for this exercise, and the application images are referenced by placeholder. Expect first-apply issues to surface around the documented prerequisites (azurerm backend switch, `terraform.tfvars`, application images, TLS certificate secrets, ALB controller install, and a self-hosted in-VNet deploy agent).
+
 ## Run it
 **Prerequisites:**
 - Terraform: 1.17.3
--
+
 **Steps:**
 
 ```shell
