@@ -1,0 +1,78 @@
+# Shared application configuration.
+#
+# Every value below that says REPLACE_ME comes from `terraform output` in
+# infra/terraform (see outputs.tf) - the random suffixes make the names
+# impossible to guess, and the endpoints are Azure-assigned. Fill this file in
+# once per environment; the workloads read it via envFrom.
+#
+# Secrets deliberately do NOT live here: pull-partner credentials are mounted
+# from Key Vault by the CSI driver (03-secretproviderclasses.yaml), and
+# everything else authenticates with Workload Identity tokens. There are no
+# connection strings in this repo by design.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: meridian-config
+  namespace: ingest
+  labels:
+    app.kubernetes.io/part-of: meridian
+data:
+  # Storage: blob endpoints derived from account names (output: storage_accounts).
+  LANDING_STORAGE_ACCOUNT: "REPLACE_ME"        # terraform output -raw storage_accounts.landing
+  DATA_STORAGE_ACCOUNT: "REPLACE_ME"           # terraform output -raw storage_accounts.data
+  LANDING_BLOB_ENDPOINT: "REPLACE_ME"          # https://<landing>.blob.core.windows.net
+  DATA_BLOB_ENDPOINT: "REPLACE_ME"             # https://<data>.blob.core.windows.net
+
+  # Messaging (output: servicebus_host). Queues are fixed by messaging.tf:
+  SERVICEBUS_HOST: "REPLACE_ME"                # terraform output -raw servicebus_host
+  QUEUE_FILE_RECEIVED: "file-received"
+  QUEUE_UNZIP: "unzip"
+  QUEUE_PARSE: "parse"
+  QUEUE_PDF_EXTRACT: "pdf-extract"
+  QUEUE_REPROCESS: "reprocess"
+
+  # Database (output: postgres_fqdn). Entra-only auth: the application
+  # requests an Azure token for its workload identity; there is no password.
+  POSTGRES_HOST: "REPLACE_ME"
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: "meridian"
+  POSTGRES_USER: "REPLACE_ME"                  # Entra principal name per identity, e.g. router
+
+  # AI services (outputs: openai_endpoint, document_intelligence_endpoint).
+  OPENAI_ENDPOINT: "REPLACE_ME"
+  OPENAI_DEPLOYMENT: "assistant"
+  DOCINTEL_ENDPOINT: "REPLACE_ME"
+
+  EXPOSE_METRICS_PORT: "8080"
+  LOG_LEVEL: "INFO"
+---
+# Same values for the ops namespace (ConfigMaps are namespace-scoped).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: meridian-config
+  namespace: ops
+  labels:
+    app.kubernetes.io/part-of: meridian
+data:
+  LANDING_STORAGE_ACCOUNT: "REPLACE_ME"
+  DATA_STORAGE_ACCOUNT: "REPLACE_ME"
+  LANDING_BLOB_ENDPOINT: "REPLACE_ME"
+  DATA_BLOB_ENDPOINT: "REPLACE_ME"
+  SERVICEBUS_HOST: "REPLACE_ME"
+  QUEUE_FILE_RECEIVED: "file-received"
+  QUEUE_UNZIP: "unzip"
+  QUEUE_PARSE: "parse"
+  QUEUE_PDF_EXTRACT: "pdf-extract"
+  QUEUE_REPROCESS: "reprocess"
+  POSTGRES_HOST: "REPLACE_ME"
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: "meridian"
+  POSTGRES_USER: "REPLACE_ME"
+  OPENAI_ENDPOINT: "REPLACE_ME"
+  OPENAI_DEPLOYMENT: "assistant"
+  DOCINTEL_ENDPOINT: "REPLACE_ME"
+  # Internal service the assistant calls (ClusterIP dns: 21-ops-web.yaml).
+  OPS_API_BASE_URL: "http://ops-api.ops.svc.cluster.local:8080"
+  EXPOSE_METRICS_PORT: "8080"
+  LOG_LEVEL: "INFO"

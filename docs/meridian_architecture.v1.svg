@@ -1,0 +1,186 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1830 960" width="1830" height="960" font-family="Helvetica, Arial, sans-serif" xmlns:c2pa="http://c2pa.org/manifest">
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#444441" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect width="1830" height="960" fill="#ffffff"/>
+<text x="30" y="40" font-size="22" font-weight="bold" fill="#2C2C2A" text-anchor="start">Meridian - File Ingestion &amp; Operations Platform on Azure</text>
+<text x="30" y="62" font-size="13" fill="#5F5E5A" text-anchor="start">12 partners · SFTP push + scheduled pull · AKS processing · PostgreSQL · Ops web UI with AI assistant</text>
+<rect x="1020" y="14" width="260" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="1.2"/>
+<text x="1030" y="34" font-size="13" font-weight="bold" fill="#993C1D" text-anchor="start">Operations team (browser)</text>
+<text x="1030" y="50" font-size="11" fill="#3d3d3a" text-anchor="start">Entra ID sign-in (MFA)</text>
+<rect x="290" y="90" width="1510" height="850" rx="12" fill="#FCFCFB" stroke="#185FA5" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="305" y="108" font-size="12" font-weight="bold" fill="#185FA5" text-anchor="start">Microsoft Azure · single region, zone-redundant · VNet with Private Endpoints</text>
+<text x="30" y="190" font-size="13" font-weight="bold" fill="#2C2C2A" text-anchor="start">12 external partners</text>
+<rect x="30" y="205" width="190" height="100" rx="8" fill="#F1EFE8" stroke="#7A7A72" stroke-width="1.2"/>
+<text x="40" y="225" font-size="13" font-weight="bold" fill="#7A7A72" text-anchor="start">Push partners</text>
+<text x="40" y="241" font-size="11" fill="#3d3d3a" text-anchor="start">Vendors upload via SFTP</text>
+<text x="40" y="255" font-size="11" fill="#3d3d3a" text-anchor="start">(CSV / XLSX registers,</text>
+<text x="40" y="269" font-size="11" fill="#3d3d3a" text-anchor="start">ZIP of PDF statements)</text>
+<rect x="30" y="560" width="190" height="120" rx="8" fill="#F1EFE8" stroke="#7A7A72" stroke-width="1.2"/>
+<text x="40" y="580" font-size="13" font-weight="bold" fill="#7A7A72" text-anchor="start">Pull partners</text>
+<text x="40" y="596" font-size="11" fill="#3d3d3a" text-anchor="start">Vendor SFTP server or API</text>
+<text x="40" y="610" font-size="11" fill="#3d3d3a" text-anchor="start">Collected on a schedule</text>
+<text x="40" y="624" font-size="11" fill="#3d3d3a" text-anchor="start">(CSV / XLSX registers,</text>
+<text x="40" y="638" font-size="11" fill="#3d3d3a" text-anchor="start">ZIP of PDF statements)</text>
+<rect x="310" y="165" width="270" height="540" rx="8" fill="#FFFDF8" stroke="#854F0B" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="325" y="185" font-size="13" font-weight="bold" fill="#854F0B" text-anchor="start">Ingestion &amp; messaging</text>
+<rect x="330" y="205" width="230" height="90" rx="8" fill="#FAEEDA" stroke="#854F0B" stroke-width="1.2"/>
+<text x="340" y="225" font-size="13" font-weight="bold" fill="#854F0B" text-anchor="start">Blob Storage - SFTP endpoint</text>
+<text x="340" y="241" font-size="11" fill="#3d3d3a" text-anchor="start">Local user per partner (SSH key)</text>
+<text x="340" y="255" font-size="11" fill="#3d3d3a" text-anchor="start">Home dir = landing/&lt;partner&gt;/</text>
+<text x="340" y="269" font-size="11" fill="#3d3d3a" text-anchor="start">Per-partner IP allow-list</text>
+<rect x="330" y="325" width="230" height="60" rx="8" fill="#FAEEDA" stroke="#854F0B" stroke-width="1.2"/>
+<text x="340" y="345" font-size="13" font-weight="bold" fill="#854F0B" text-anchor="start">Event Grid</text>
+<text x="340" y="361" font-size="11" fill="#3d3d3a" text-anchor="start">BlobCreated system topic</text>
+<rect x="330" y="415" width="230" height="110" rx="8" fill="#FAEEDA" stroke="#854F0B" stroke-width="1.2"/>
+<text x="340" y="435" font-size="13" font-weight="bold" fill="#854F0B" text-anchor="start">Service Bus (Premium)</text>
+<text x="340" y="451" font-size="11" fill="#3d3d3a" text-anchor="start">Queues: file-received, unzip,</text>
+<text x="340" y="465" font-size="11" fill="#3d3d3a" text-anchor="start">parse, pdf-extract, reprocess</text>
+<text x="340" y="479" font-size="11" fill="#3d3d3a" text-anchor="start">Retries + dead-letter queue</text>
+<rect x="330" y="590" width="230" height="60" rx="8" fill="#FAEEDA" stroke="#854F0B" stroke-width="1.2"/>
+<text x="340" y="610" font-size="13" font-weight="bold" fill="#854F0B" text-anchor="start">NAT Gateway</text>
+<text x="340" y="626" font-size="11" fill="#3d3d3a" text-anchor="start">Static egress IP so partners</text>
+<text x="340" y="640" font-size="11" fill="#3d3d3a" text-anchor="start">can allow-list our pull jobs</text>
+<rect x="600" y="120" width="650" height="640" rx="10" fill="#F4F9FE" stroke="#185FA5" stroke-width="1.5"/>
+<text x="615" y="138" font-size="12" font-weight="bold" fill="#185FA5" text-anchor="start">Azure Kubernetes Service (private cluster, zone-redundant node pools)</text>
+<rect x="620" y="152" width="610" height="40" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.2"/>
+<text x="630" y="172" font-size="13" font-weight="bold" fill="#185FA5" text-anchor="start">Ingress - Application Gateway for Containers (WAF, TLS)</text>
+<rect x="620" y="205" width="610" height="275" rx="8" fill="#FFFFFF" stroke="#185FA5" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="635" y="226" font-size="12" font-weight="bold" fill="#185FA5" text-anchor="start">Processing - workers autoscaled by KEDA on queue depth</text>
+<rect x="640" y="245" width="270" height="60" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.2"/>
+<text x="650" y="265" font-size="13" font-weight="bold" fill="#185FA5" text-anchor="start">Collector (CronJobs)</text>
+<text x="650" y="281" font-size="11" fill="#3d3d3a" text-anchor="start">Pulls from vendor SFTP / API per schedule</text>
+<text x="650" y="295" font-size="11" fill="#3d3d3a" text-anchor="start">Writes to landing/ + registers file</text>
+<rect x="640" y="325" width="270" height="60" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.2"/>
+<text x="650" y="345" font-size="13" font-weight="bold" fill="#185FA5" text-anchor="start">Register parser</text>
+<text x="650" y="361" font-size="11" fill="#3d3d3a" text-anchor="start">CSV / XLSX → validate → map → load</text>
+<text x="650" y="375" font-size="11" fill="#3d3d3a" text-anchor="start">Staging table + idempotent merge</text>
+<rect x="640" y="405" width="270" height="60" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.2"/>
+<text x="650" y="425" font-size="13" font-weight="bold" fill="#185FA5" text-anchor="start">Failure &amp; status handler</text>
+<text x="650" y="441" font-size="11" fill="#3d3d3a" text-anchor="start">Retries → DLQ → FAILED with reason</text>
+<text x="650" y="455" font-size="11" fill="#3d3d3a" text-anchor="start">Updates RECEIVED / LOADED / FAILED</text>
+<rect x="930" y="245" width="280" height="60" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.2"/>
+<text x="940" y="265" font-size="13" font-weight="bold" fill="#185FA5" text-anchor="start">Ingest router</text>
+<text x="940" y="281" font-size="11" fill="#3d3d3a" text-anchor="start">Creates file record (RECEIVED), sha256 dedupe</text>
+<text x="940" y="295" font-size="11" fill="#3d3d3a" text-anchor="start">Routes CSV/XLSX → parser, ZIP → unzip</text>
+<rect x="930" y="325" width="280" height="60" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.2"/>
+<text x="940" y="345" font-size="13" font-weight="bold" fill="#185FA5" text-anchor="start">Unzip worker</text>
+<text x="940" y="361" font-size="11" fill="#3d3d3a" text-anchor="start">Safe extraction (zip-bomb limits)</text>
+<text x="940" y="375" font-size="11" fill="#3d3d3a" text-anchor="start">Child PDFs → extracted/ + queue</text>
+<rect x="930" y="405" width="280" height="60" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.2"/>
+<text x="940" y="425" font-size="13" font-weight="bold" fill="#185FA5" text-anchor="start">PDF extractor</text>
+<text x="940" y="441" font-size="11" fill="#3d3d3a" text-anchor="start">Document Intelligence → key figures</text>
+<text x="940" y="455" font-size="11" fill="#3d3d3a" text-anchor="start">Confidence check; low → FAILED</text>
+<path d="M1070,305V325" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M1070,385V405" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M940,305L900,325" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="620" y="495" width="610" height="190" rx="8" fill="#FFFFFF" stroke="#185FA5" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="635" y="514" font-size="12" font-weight="bold" fill="#185FA5" text-anchor="start">Operations - web UI, API, AI assistant</text>
+<rect x="640" y="530" width="270" height="60" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.2"/>
+<text x="650" y="550" font-size="13" font-weight="bold" fill="#185FA5" text-anchor="start">Web UI (React SPA)</text>
+<text x="650" y="566" font-size="11" fill="#3d3d3a" text-anchor="start">File list · status · reprocess · download</text>
+<text x="650" y="580" font-size="11" fill="#3d3d3a" text-anchor="start">Embedded AI chat panel</text>
+<rect x="930" y="530" width="280" height="60" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.2"/>
+<text x="940" y="550" font-size="13" font-weight="bold" fill="#185FA5" text-anchor="start">Ops API</text>
+<text x="940" y="566" font-size="11" fill="#3d3d3a" text-anchor="start">List/filter files, reprocess, download (SAS)</text>
+<text x="940" y="580" font-size="11" fill="#3d3d3a" text-anchor="start">Entra JWT + RBAC · audit log</text>
+<rect x="640" y="610" width="270" height="60" rx="8" fill="#F5F5F3" stroke="#888780" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="650" y="630" font-size="13" font-weight="bold" fill="#444441" text-anchor="start">Assistant guardrails</text>
+<text x="650" y="646" font-size="11" fill="#3d3d3a" text-anchor="start">Read-only tools · RBAC-scoped</text>
+<text x="650" y="660" font-size="11" fill="#3d3d3a" text-anchor="start">No free-form SQL · prompts audited</text>
+<rect x="930" y="610" width="280" height="60" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1.2"/>
+<text x="940" y="630" font-size="13" font-weight="bold" fill="#534AB7" text-anchor="start">AI assistant service (agent)</text>
+<text x="940" y="646" font-size="11" fill="#3d3d3a" text-anchor="start">Tool calls: status by partner/file, failures,</text>
+<text x="940" y="660" font-size="11" fill="#3d3d3a" text-anchor="start">missing deliveries; calls Ops API</text>
+<path d="M910,560H930" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M900,590L940,610" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M1070,610V590" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="620" y="700" width="610" height="44" rx="8" fill="#FFFFFF" stroke="#B4B2A9" stroke-width="1"/>
+<text x="925" y="727" font-size="11" fill="#444441" text-anchor="middle">KEDA · Workload Identity · Key Vault CSI driver · NetworkPolicies · HPA</text>
+<rect x="1285" y="165" width="240" height="540" rx="8" fill="#F7FCFA" stroke="#0F6E56" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="1300" y="185" font-size="13" font-weight="bold" fill="#0F6E56" text-anchor="start">Data &amp; AI services</text>
+<rect x="1300" y="205" width="210" height="80" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1.2"/>
+<text x="1310" y="225" font-size="13" font-weight="bold" fill="#0F6E56" text-anchor="start">Blob Storage (ADLS Gen2)</text>
+<text x="1310" y="241" font-size="11" fill="#3d3d3a" text-anchor="start">landing/ raw/ extracted/ archive/</text>
+<text x="1310" y="255" font-size="11" fill="#3d3d3a" text-anchor="start">Immutable raw files · tiering</text>
+<rect x="1300" y="305" width="210" height="80" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1.2"/>
+<text x="1310" y="325" font-size="13" font-weight="bold" fill="#534AB7" text-anchor="start">AI Document Intelligence</text>
+<text x="1310" y="341" font-size="11" fill="#3d3d3a" text-anchor="start">Layout / custom models:</text>
+<text x="1310" y="355" font-size="11" fill="#3d3d3a" text-anchor="start">PDF statements → key figures</text>
+<rect x="1300" y="405" width="210" height="110" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1.2"/>
+<text x="1310" y="425" font-size="13" font-weight="bold" fill="#0F6E56" text-anchor="start">PostgreSQL Flexible Server</text>
+<text x="1310" y="441" font-size="11" fill="#3d3d3a" text-anchor="start">ops.files · file_events · partners</text>
+<text x="1310" y="455" font-size="11" fill="#3d3d3a" text-anchor="start">registers.* (partner data)</text>
+<text x="1310" y="469" font-size="11" fill="#3d3d3a" text-anchor="start">pdf_figures (+ confidence)</text>
+<text x="1310" y="483" font-size="11" fill="#3d3d3a" text-anchor="start">Zone-HA · PITR backups</text>
+<rect x="1300" y="600" width="210" height="80" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1.2"/>
+<text x="1310" y="620" font-size="13" font-weight="bold" fill="#534AB7" text-anchor="start">Azure OpenAI (Foundry)</text>
+<text x="1310" y="636" font-size="11" fill="#3d3d3a" text-anchor="start">Private endpoint, content</text>
+<text x="1310" y="650" font-size="11" fill="#3d3d3a" text-anchor="start">filters, no training on data</text>
+<rect x="1540" y="165" width="240" height="540" rx="8" fill="#FAFAF8" stroke="#888780" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="1555" y="185" font-size="13" font-weight="bold" fill="#444441" text-anchor="start">Platform &amp; security</text>
+<rect x="1555" y="205" width="210" height="60" rx="8" fill="#F5F5F3" stroke="#888780" stroke-width="1.2"/>
+<text x="1565" y="225" font-size="13" font-weight="bold" fill="#444441" text-anchor="start">Key Vault</text>
+<text x="1565" y="241" font-size="11" fill="#3d3d3a" text-anchor="start">Partner SFTP keys, API secrets</text>
+<rect x="1555" y="285" width="210" height="60" rx="8" fill="#F5F5F3" stroke="#888780" stroke-width="1.2"/>
+<text x="1565" y="305" font-size="13" font-weight="bold" fill="#444441" text-anchor="start">Microsoft Entra ID</text>
+<text x="1565" y="321" font-size="11" fill="#3d3d3a" text-anchor="start">SSO, MFA, RBAC groups, Workload ID</text>
+<rect x="1555" y="365" width="210" height="70" rx="8" fill="#F5F5F3" stroke="#888780" stroke-width="1.2"/>
+<text x="1565" y="385" font-size="13" font-weight="bold" fill="#444441" text-anchor="start">Azure Monitor</text>
+<text x="1565" y="401" font-size="11" fill="#3d3d3a" text-anchor="start">Log Analytics · App Insights</text>
+<text x="1565" y="415" font-size="11" fill="#3d3d3a" text-anchor="start">Alerts: failures, missing files</text>
+<rect x="1555" y="455" width="210" height="60" rx="8" fill="#F5F5F3" stroke="#888780" stroke-width="1.2"/>
+<text x="1565" y="475" font-size="13" font-weight="bold" fill="#444441" text-anchor="start">Defender for Cloud</text>
+<text x="1565" y="491" font-size="11" fill="#3d3d3a" text-anchor="start">Storage malware scan · Containers</text>
+<rect x="1555" y="535" width="210" height="60" rx="8" fill="#F5F5F3" stroke="#888780" stroke-width="1.2"/>
+<text x="1565" y="555" font-size="13" font-weight="bold" fill="#444441" text-anchor="start">ACR + CI/CD</text>
+<text x="1565" y="571" font-size="11" fill="#3d3d3a" text-anchor="start">Images, Helm / Flux GitOps</text>
+<rect x="1555" y="615" width="210" height="60" rx="8" fill="#F5F5F3" stroke="#888780" stroke-width="1.2"/>
+<text x="1565" y="635" font-size="13" font-weight="bold" fill="#444441" text-anchor="start">VNet &amp; Private Link</text>
+<text x="1565" y="651" font-size="11" fill="#3d3d3a" text-anchor="start">Private endpoints for all PaaS</text>
+<path d="M220,250H330" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="224" y="243" font-size="10" fill="#2C2C2A" text-anchor="start">1 SFTP push</text>
+<path d="M445,445V325" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="452" y="314" font-size="10" fill="#2C2C2A" text-anchor="start">BlobCreated</text>
+<path d="M445,385V415" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="452" y="407" font-size="10" fill="#2C2C2A" text-anchor="start">event</text>
+<path d="M560,470H620" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M640,265H560" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="642" y="258" font-size="10" fill="#2C2C2A" text-anchor="start"></text>
+<path d="M640,292H592V620H560" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M330,620H220" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="222" y="638" font-size="10" fill="#2C2C2A" text-anchor="start">2 pull (SFTP/API)</text>
+<path d="M620,515H560" fill="none" stroke="#854F0B" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#a)"/>
+<text x="480" y="545" font-size="10" fill="#854F0B" text-anchor="start">Reprocess request</text>
+<path d="M1230,245H1300" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="1238" y="239" font-size="10" fill="#2C2C2A" text-anchor="start">files</text>
+<path d="M1230,345H1300" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="1238" y="339" font-size="10" fill="#2C2C2A" text-anchor="start">PDF</text>
+<path d="M1230,440H1300" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="1238" y="434" font-size="10" fill="#2C2C2A" text-anchor="start">load</text>
+<path d="M1210,555L1300,505" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="1240" y="545" font-size="10" fill="#2C2C2A" text-anchor="start">query</text>
+<path d="M1210,640H1300" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="1237" y="634" font-size="10" fill="#2C2C2A" text-anchor="start">LLM</text>
+<path d="M1150,70V152" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="1160" y="120" font-size="10" fill="#2C2C2A" text-anchor="start">HTTPS</text>
+<rect x="310" y="780" width="1470" height="150" rx="8" fill="#FFFFFF" stroke="#B4B2A9" stroke-width="1"/>
+<text x="325" y="802" font-size="13" font-weight="bold" fill="#2C2C2A" text-anchor="start">File lifecycle (ops.files.status)</text>
+<rect x="330" y="815" width="130" height="40" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.2"/>
+<text x="340" y="835" font-size="13" font-weight="bold" fill="#185FA5" text-anchor="start">RECEIVED</text>
+<rect x="510" y="815" width="160" height="40" rx="8" fill="#F5F5F3" stroke="#888780" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="590" y="832" font-size="12" font-weight="bold" fill="#444441" text-anchor="middle">Processing</text>
+<text x="590" y="847" font-size="9" fill="#444441" text-anchor="middle">unzip · parse · extract · load</text>
+<rect x="730" y="815" width="130" height="40" rx="8" fill="#EAF3DE" stroke="#3B6D11" stroke-width="1.2"/>
+<text x="740" y="840" font-size="13" font-weight="bold" fill="#3B6D11" text-anchor="start">LOADED</text>
+<rect x="730" y="865" width="190" height="40" rx="8" fill="#FCEBEB" stroke="#A32D2D" stroke-width="1.2"/>
+<text x="740" y="890" font-size="13" font-weight="bold" fill="#A32D2D" text-anchor="start">FAILED + reason</text>
+<path d="M460,835H510" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M670,835H730" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M590,855V885H730" fill="none" stroke="#444441" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M825,905V918H395V855" fill="none" stroke="#854F0B" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#a)"/>
+<text x="420" y="912" font-size="10" fill="#854F0B" text-anchor="start">Reprocess (ops user, any file, any time)</text>
+<text x="990" y="808" font-size="12" fill="#2C2C2A" text-anchor="start">• Idempotent: sha256 + file_id, staging → merge, so reprocessing is safe</text>
+<text x="990" y="829" font-size="12" fill="#2C2C2A" text-anchor="start">• ZIP = parent file; each child PDF tracked, parent status rolls up</text>
+<text x="990" y="850" font-size="12" fill="#2C2C2A" text-anchor="start">• Originals immutable in Blob (WORM); download via short-lived SAS</text>
+<text x="990" y="871" font-size="12" fill="#2C2C2A" text-anchor="start">• Per-partner expected-delivery schedule → "file missing" alerts</text>
+<text x="990" y="892" font-size="12" fill="#2C2C2A" text-anchor="start">• Assistant answers e.g. "Which partners failed today?" from the same data</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYToyNDhiNjhlMS05YzMyLTQyZjctODQwOC1kMTJjYzgwNzJlMWQAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaCzw9PEtZEVynoe1tShWnjEAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo2NmU2MTc2YS1iNmQ0LTRjYzAtOGU3MS1jOWMwYTUxZjczODRscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNomxupQ6idxv7CYJTGXluGJAAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggpjM41irfpAG6cr7E7BcA8612aVDGSCVx34t/m33w8qOkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaEfQBc0Ri4jAtsyI0Yju5X4AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIFfsRH+MbClG0QDKSUa4kdDC4TOxQ61deqMuTQbiS/lmZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GVHBZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjI0OGI2OGUxLTljMzItNDJmNy04NDA4LWQxMmNjODA3MmUxZC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmI3MjM3Nzc5LTU0Y2ItNDYyYy1hZWNjLTQ5Yjg5OTU1ZDc5N3JjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCmMzjWKt+kAbpyvsTsFwDzrXZpUMZIJXHfi3+bffDyo6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggZCskT9hr4G32/AOsghqs7QOQk7qP09ZoyhCoPPEaBKuiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggtpuQp80ugYBAWLVntvhkq06ItC+PSQzKyReRJvHVrc50Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQEvjThHVWkaRqiAof8nr5BgPOva4SvcZ3Adlrx1pfKsnVPcHEAmOtq08H15vWcrIPwfK6m2ZTWiQK0FxLSHlnXE=</c2pa:manifest></metadata></svg>

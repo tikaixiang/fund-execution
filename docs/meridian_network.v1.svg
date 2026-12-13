@@ -1,0 +1,267 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1760 1240" width="1760" height="1240" font-family="Helvetica, Arial, sans-serif">
+  <title>Meridian - network topology for the full Azure estate</title>
+  <desc>Inbound internet paths: partner SFTP push (SSH :22) into stmeridianlnd7q2m4z, the ops UI HTTPS :443 into alb-meridian-ops where TLS terminates (ops-tls certificate) before plaintext HTTP :8080 to pods behind the WAF allow-list, and allow-listed operator access to storage and the AKS API server public FQDN (both HTTPS :443). The data account stmeridiandat7q2m4z is reachable on HTTPS :443 through its public endpoint firewalled to the ops egress allow-list, and over its private endpoint inside the VNet; Service Bus (AMQP :5671), Key Vault, OpenAI, Document Intelligence and ACR are HTTPS :443 private-endpoint only, and PostgreSQL :5432 is VNet-injected in snet-postgres. Cluster egress exits ng-meridian via pip-meridian-nat for partner pulls (SFTP :22 / HTTPS :443). Operators run kubectl against the AKS API server HTTPS :443 public FQDN restricted to the same allow-list, and download blobs browser-direct on a short-lived user-delegation SAS from the allow-listed egress. Storage accounts and the NAT gateway are PaaS/regional resources outside the VNet.</desc>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#444441" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-public" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#B7791F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-link" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#534AB7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <rect width="1760" height="1240" fill="#ffffff"/>
+
+  <text x="30" y="40" font-size="22" font-weight="bold" fill="#2C2C2A">Meridian - Network topology (full estate)</text>
+  <text x="30" y="64" font-size="13" fill="#5F5E5A">vnet-meridian · 10.20.0.0/16 · southeastasia · Private Link everywhere · NAT egress</text>
+
+  <!-- ===================== guarantees, top right ===================== -->
+
+  <rect x="310" y="80" width="770" height="62" rx="8" fill="#FFFFFF" stroke="#B4B2A9" stroke-width="1"/>
+  <text x="325" y="102" font-size="10.5" font-weight="bold" fill="#2C2C2A">Guarantees:  <tspan font-weight="normal" fill="#3d3d3a">Inbound: SFTP :22, UI HTTPS :443, allow-listed storage/API · PaaS private-only · PG VNet-injected</tspan></text>
+  <text x="325" y="120" font-size="10.5" fill="#3d3d3a">Downloads: user-delegation SAS, browser → HTTPS :443 · API never proxies bytes · Isolation: container scope</text>
+  <text x="325" y="138" font-size="10.5" fill="#3d3d3a">Egress: static NAT IP · Landing blobs expire after 30 days (lifecycle) · raw is WORM-locked with no lifecycle rule</text>
+
+  <!-- ===================== partners (public internet) ===================== -->
+
+  <text x="30" y="140" font-size="13" font-weight="bold" fill="#2C2C2A">External partners</text>
+
+  <rect x="30" y="150" width="250" height="145" rx="8" fill="#F1EFE8" stroke="#7A7A72" stroke-width="1.2"/>
+  <text x="42" y="174" font-size="13" font-weight="bold" fill="#7A7A72">Push partners</text>
+  <text x="42" y="194" font-size="11" fill="#3d3d3a">Upload over the internet</text>
+  <text x="42" y="212" font-size="11" fill="#3d3d3a">CSV / XLSX · ZIP of PDFs</text>
+  <text x="42" y="230" font-size="11" fill="#3d3d3a">SFTP :22, SSH key only</text>
+  <text x="42" y="248" font-size="11" fill="#3d3d3a">ssh_password_enabled = false</text>
+  <text x="42" y="266" font-size="11" fill="#3d3d3a">own landing-&lt;slug&gt; container</text>
+
+  <rect x="30" y="315" width="250" height="130" rx="8" fill="#F1EFE8" stroke="#7A7A72" stroke-width="1.2"/>
+  <text x="42" y="339" font-size="13" font-weight="bold" fill="#7A7A72">Pull partners</text>
+  <text x="42" y="359" font-size="11" fill="#3d3d3a">Vendor SFTP server or API</text>
+  <text x="42" y="377" font-size="11" fill="#3d3d3a">Collected on a schedule</text>
+  <text x="42" y="395" font-size="11" fill="#3d3d3a">They allow-list our egress</text>
+  <text x="42" y="413" font-size="11" fill="#3d3d3a">IP, never the reverse</text>
+
+  <!-- NAT gateway: regional, outside the VNet -->
+  <text x="30" y="478" font-size="10" fill="#5F5E5A">NAT gateway and its public IP are</text>
+  <text x="30" y="492" font-size="10" fill="#5F5E5A">regional resources, outside the VNet</text>
+
+  <rect x="30" y="502" width="250" height="118" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1.2"/>
+  <text x="42" y="528" font-size="12" font-weight="bold" fill="#534AB7">ng-meridian</text>
+  <text x="42" y="548" font-size="11" fill="#3d3d3a">NAT gateway · Standard</text>
+  <text x="42" y="566" font-size="11" fill="#3d3d3a">associated with snet-aks</text>
+  <text x="42" y="586" font-size="11" fill="#3d3d3a">pip-meridian-nat · static egress IP</text>
+  <text x="42" y="604" font-size="11" fill="#3d3d3a">assigned by Azure</text>
+
+  <path d="M155,445V500" fill="none" stroke="#888780" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+  <text x="162" y="477" font-size="10" fill="#5F5E5A">2 · collector egress · partners allow-list pip-meridian-nat</text>
+
+  <!-- ===================== VNet ===================== -->
+
+  <rect x="310" y="150" width="770" height="780" rx="10" fill="#FFFFFF" stroke="#185FA5" stroke-width="1.5"/>
+  <text x="325" y="172" font-size="13" font-weight="bold" fill="#185FA5">Azure VNet · vnet-meridian · 10.20.0.0/16 · southeastasia</text>
+
+  <!-- snet-aks -->
+  <rect x="330" y="186" width="440" height="330" rx="8" fill="#FFFFFF" stroke="#185FA5" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="342" y="206" font-size="11" font-weight="bold" fill="#185FA5">snet-aks · 10.20.0.0/20</text>
+  <text x="342" y="222" font-size="10" fill="#5F5E5A">default_outbound_access_enabled = false · Azure CNI, one address per pod plus one per node</text>
+
+  <rect x="350" y="234" width="400" height="196" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.2"/>
+  <text x="364" y="258" font-size="13" font-weight="bold" fill="#185FA5">aks-meridian - private AKS cluster</text>
+  <text x="364" y="280" font-size="11" fill="#3d3d3a">ingest router · unzip worker</text>
+  <text x="364" y="298" font-size="11" fill="#3d3d3a">register parser · PDF extractor</text>
+  <text x="364" y="316" font-size="11" fill="#3d3d3a">collector (CronJob) · ops API + web UI · assistant</text>
+  <text x="364" y="340" font-size="11" fill="#3d3d3a">KEDA scales workers on queue depth</text>
+  <text x="364" y="358" font-size="11" fill="#5F5E5A">Private API server · no local accounts · Entra RBAC</text>
+  <text x="364" y="376" font-size="11" fill="#5F5E5A">Workload Identity subjects: ingest/router, ingest/extractor,</text>
+  <text x="364" y="394" font-size="11" fill="#5F5E5A">ops/api, ops/assistant - no pod holds a secret</text>
+  <text x="364" y="412" font-size="10" fill="#888780">Images from crmeridian7q2m4z (ACR Premium, private link only)</text>
+
+  <text x="342" y="458" font-size="10" fill="#5F5E5A">all egress from this subnet exits via ng-meridian (userAssignedNATGateway)</text>
+  <text x="342" y="476" font-size="10" fill="#5F5E5A">private DNS resolves every PaaS name to its endpoint in snet-pe</text>
+  <text x="342" y="494" font-size="10" fill="#5F5E5A">no inbound path to the nodes: the only entry is the AGC frontend in snet-agc</text>
+
+  <!-- snet-pe -->
+  <rect x="786" y="186" width="278" height="330" rx="8" fill="#FFFFFF" stroke="#185FA5" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="798" y="206" font-size="11" font-weight="bold" fill="#185FA5">snet-pe · 10.20.16.0/24</text>
+  <text x="798" y="222" font-size="10" fill="#5F5E5A">one address per private endpoint</text>
+
+  <rect x="798" y="232" width="254" height="30" rx="6" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+  <text x="806" y="251" font-size="10" font-weight="bold" fill="#534AB7">pe-stmeridianlnd7q2m4z-blob · blob</text>
+  <rect x="798" y="268" width="254" height="30" rx="6" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+  <text x="806" y="287" font-size="10" font-weight="bold" fill="#534AB7">pe-stmeridiandat7q2m4z-blob · blob</text>
+  <rect x="798" y="304" width="254" height="30" rx="6" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+  <text x="806" y="323" font-size="10" font-weight="bold" fill="#534AB7">pe-sbns-meridian · namespace</text>
+  <rect x="798" y="340" width="254" height="30" rx="6" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+  <text x="806" y="359" font-size="10" font-weight="bold" fill="#534AB7">pe-kv-meridian · vault</text>
+  <rect x="798" y="376" width="254" height="30" rx="6" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+  <text x="806" y="395" font-size="10" font-weight="bold" fill="#534AB7">pe-oai-meridian · account</text>
+  <rect x="798" y="412" width="254" height="30" rx="6" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+  <text x="806" y="431" font-size="10" font-weight="bold" fill="#534AB7">pe-di-meridian · account</text>
+  <rect x="798" y="448" width="254" height="30" rx="6" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+  <text x="806" y="467" font-size="10" font-weight="bold" fill="#534AB7">pe-crmeridian7q2m4z · registry</text>
+
+  <text x="798" y="496" font-size="10" fill="#5F5E5A">Private Link traffic never crosses</text>
+  <text x="798" y="510" font-size="10" fill="#5F5E5A">the public internet. is_manual_connection = false on all.</text>
+
+  <!-- AKS API server access (no GatewaySubnet: no point-to-site VPN) -->
+  <rect x="330" y="532" width="440" height="176" rx="8" fill="#FFFFFF" stroke="#185FA5" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="342" y="552" font-size="11" font-weight="bold" fill="#185FA5">AKS API server access · HTTPS :443</text>
+  <text x="342" y="568" font-size="10" fill="#5F5E5A">Private endpoint in-VNet (privatelink.southeastasia.azmk8s.io).</text>
+  <text x="342" y="584" font-size="10" fill="#5F5E5A">Public FQDN only from ops allow-listed egress (authorized_ip_ranges).</text>
+
+  <rect x="350" y="596" width="400" height="84" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1.2"/>
+  <text x="364" y="620" font-size="12" font-weight="bold" fill="#534AB7">kubectl · kubelogin (Entra ID)</text>
+  <text x="364" y="640" font-size="11" fill="#3d3d3a">Cluster User role for the ops group · no local accounts</text>
+  <text x="364" y="658" font-size="11" fill="#3d3d3a">TLS terminates at the API server (system certificate)</text>
+
+  <!-- snet-agc -->
+  <rect x="786" y="532" width="278" height="176" rx="8" fill="#FFFFFF" stroke="#185FA5" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="798" y="552" font-size="11" font-weight="bold" fill="#185FA5">snet-agc · 10.20.18.0/24</text>
+  <text x="798" y="568" font-size="10" fill="#5F5E5A">delegated: Microsoft.ServiceNetworking/</text>
+  <text x="798" y="584" font-size="10" fill="#5F5E5A">trafficControllers</text>
+
+  <rect x="798" y="596" width="254" height="84" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.2"/>
+  <text x="810" y="620" font-size="12" font-weight="bold" fill="#185FA5">alb-meridian-ops</text>
+  <text x="810" y="640" font-size="11" fill="#3d3d3a">App Gateway for Containers</text>
+  <text x="810" y="658" font-size="11" fill="#3d3d3a">HTTPS :443 terminate TLS (ops-tls) → HTTP :8080 · WAF waf-meridian-ops</text>
+
+  <!-- snet-postgres -->
+  <rect x="330" y="724" width="734" height="176" rx="8" fill="#FFFFFF" stroke="#185FA5" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="342" y="744" font-size="11" font-weight="bold" fill="#185FA5">snet-postgres · 10.20.19.0/24</text>
+  <text x="342" y="760" font-size="10" fill="#5F5E5A">delegated: Microsoft.DBforPostgreSQL/flexibleServers · the whole subnet belongs to the server</text>
+
+  <rect x="350" y="772" width="400" height="104" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.2"/>
+  <text x="364" y="796" font-size="12" font-weight="bold" fill="#185FA5">pgsql-meridian7q2m4z</text>
+  <text x="364" y="816" font-size="11" fill="#3d3d3a">PostgreSQL 16 · :5432 TLS · zone-redundant HA (zones 1/2)</text>
+  <text x="364" y="834" font-size="11" fill="#3d3d3a">Entra-only auth · require_secure_transport = on</text>
+  <text x="364" y="852" font-size="11" fill="#3d3d3a">database: meridian · 21-day PITR backups</text>
+
+  <text x="770" y="796" font-size="11" fill="#3d3d3a">No private endpoint:</text>
+  <text x="770" y="814" font-size="11" fill="#3d3d3a">VNet injection gives the server</text>
+  <text x="770" y="832" font-size="11" fill="#3d3d3a">its private IP directly. Public</text>
+  <text x="770" y="850" font-size="11" fill="#3d3d3a">network access is disabled.</text>
+
+  <!-- ===================== storage (PaaS) ===================== -->
+  <!-- Right column, shifted +80px to leave a readable corridor for flows 4/5/6 between the VNet (ends x=1080) and this column (starts x=1190). -->
+  <g transform="translate(80 0)">
+
+  <text x="1110" y="140" font-size="10" fill="#5F5E5A">Storage accounts are PaaS and live outside the VNet.</text>
+
+  <rect x="1110" y="150" width="540" height="176" rx="10" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1.5"/>
+  <text x="1125" y="176" font-size="12" font-weight="bold" fill="#0F6E56">stmeridianlnd7q2m4z - landing account</text>
+  <text x="1125" y="198" font-size="11" fill="#3d3d3a">Hierarchical namespace + SFTP enabled · no shared keys</text>
+  <text x="1125" y="216" font-size="11" fill="#3d3d3a">one landing-&lt;slug&gt; container per partner (push and pull)</text>
+  <text x="1125" y="234" font-size="11" fill="#3d3d3a">local user per push partner, scoped to its own container only</text>
+  <text x="1125" y="252" font-size="11" fill="#3d3d3a">firewall: push partners' IPs + ops allow-list · default Deny</text>
+  <text x="1125" y="274" font-size="10" fill="#A32D2D">public SFTP endpoint :22 - inbound path 1 of 2 (other: alb-meridian-ops)</text>
+  <text x="1125" y="296" font-size="11" fill="#5F5E5A">Transient: router purges after copy to the data account;</text>
+  <text x="1125" y="312" font-size="11" fill="#5F5E5A">lifecycle policy deletes leftovers after 30 days. No versioning on HNS.</text>
+
+  <rect x="1110" y="344" width="540" height="196" rx="10" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1.5"/>
+  <text x="1125" y="370" font-size="12" font-weight="bold" fill="#0F6E56">stmeridiandat7q2m4z - data account</text>
+  <text x="1125" y="392" font-size="11" fill="#3d3d3a">flat namespace: versioning + change feed · no shared keys · no SFTP</text>
+  <text x="1125" y="410" font-size="11" fill="#3d3d3a">raw - container-level immutability, locked (var.raw_retention_days)</text>
+  <text x="1125" y="428" font-size="11" fill="#3d3d3a">extracted - lifecycle: Cool after 30d, delete after 180d</text>
+  <text x="1125" y="446" font-size="11" fill="#3d3d3a">archive - lifecycle: Archive tier after 90d, never auto-deleted</text>
+  <text x="1125" y="464" font-size="11" fill="#3d3d3a">no partner ever holds a credential for it</text>
+  <text x="1125" y="486" font-size="11" font-weight="bold" fill="#A32D2D">public endpoint HTTPS :443 - firewalled to ops allow-list only</text>
+  <text x="1125" y="508" font-size="11" fill="#5F5E5A">In-VNet via pe-stmeridiandat7q2m4z-blob; operators via allow-listed public endpoint.</text>
+  <text x="1125" y="526" font-size="11" fill="#5F5E5A">raw has no lifecycle rule: delete/tier actions do not work on immutable blobs.</text>
+
+  <!-- ===================== PaaS services ===================== -->
+
+  <rect x="1110" y="558" width="540" height="252" rx="10" fill="#F5F5F3" stroke="#888780" stroke-width="1.2"/>
+  <text x="1125" y="582" font-size="12" font-weight="bold" fill="#444441">Private PaaS services (all via snet-pe)</text>
+
+  <rect x="1125" y="594" width="510" height="52" rx="6" fill="#FFFFFF" stroke="#888780" stroke-width="1"/>
+  <text x="1135" y="614" font-size="11" font-weight="bold" fill="#444441">egst-meridian-landing → sbns-meridian (Service Bus Premium)</text>
+  <text x="1135" y="632" font-size="10" fill="#5F5E5A">BlobCreated (landing-*) → file-received · unzip · parse · pdf-extract · reprocess · SB AMQP :5671</text>
+
+  <rect x="1125" y="654" width="250" height="52" rx="6" fill="#FFFFFF" stroke="#888780" stroke-width="1"/>
+  <text x="1135" y="674" font-size="11" font-weight="bold" fill="#444441">kv-meridian7q2m4z</text>
+  <text x="1135" y="692" font-size="10" fill="#5F5E5A">Key Vault · HTTPS :443 · RBAC</text>
+
+  <rect x="1125" y="714" width="250" height="52" rx="6" fill="#FFFFFF" stroke="#888780" stroke-width="1"/>
+  <text x="1135" y="734" font-size="11" font-weight="bold" fill="#444441">oai-meridian7q2m4z</text>
+  <text x="1135" y="752" font-size="10" fill="#5F5E5A">Azure OpenAI · HTTPS :443 · deployment: assistant</text>
+
+  <rect x="1385" y="654" width="250" height="52" rx="6" fill="#FFFFFF" stroke="#888780" stroke-width="1"/>
+  <text x="1395" y="674" font-size="11" font-weight="bold" fill="#444441">crmeridian7q2m4z</text>
+  <text x="1395" y="692" font-size="10" fill="#5F5E5A">ACR Premium · HTTPS :443 · zone-redundant</text>
+
+  <rect x="1385" y="714" width="250" height="52" rx="6" fill="#FFFFFF" stroke="#888780" stroke-width="1"/>
+  <text x="1395" y="734" font-size="11" font-weight="bold" fill="#444441">di-meridian7q2m4z</text>
+  <text x="1395" y="752" font-size="10" fill="#5F5E5A">Document Intelligence · HTTPS :443 (FormRecognizer)</text>
+
+  <text x="1125" y="792" font-size="10" fill="#5F5E5A">Every service above: public access disabled, local/SAS auth disabled, Entra only.</text>
+
+  <!-- private DNS zones -->
+  <rect x="310" y="946" width="770" height="130" rx="8" fill="#F5F5F3" stroke="#888780" stroke-width="1.2"/>
+  <text x="325" y="970" font-size="11" font-weight="bold" fill="#444441">Private DNS zones, each linked to vnet-meridian (registration disabled)</text>
+  <text x="325" y="992" font-size="10" fill="#3d3d3a">privatelink.blob.core.windows.net · privatelink.servicebus.windows.net · privatelink.vaultcore.azure.net</text>
+  <text x="325" y="1010" font-size="10" fill="#3d3d3a">privatelink.openai.azure.com · privatelink.cognitiveservices.azure.com · privatelink.azurecr.io</text>
+  <text x="325" y="1028" font-size="10" fill="#3d3d3a">privatelink.postgres.database.azure.com · privatelink.southeastasia.azmk8s.io (AKS API server)</text>
+  <text x="325" y="1052" font-size="10" fill="#5F5E5A">The AKS zone is granted to the control-plane identity (Private DNS Zone Contributor) so the API record is written explicitly.</text>
+
+  <!-- observability -->
+  <rect x="1110" y="826" width="540" height="104" rx="8" fill="#F5F5F3" stroke="#888780" stroke-width="1.2"/>
+  <text x="1125" y="850" font-size="12" font-weight="bold" fill="#444441">log-meridian - Log Analytics workspace</text>
+  <text x="1125" y="870" font-size="11" fill="#3d3d3a">Diagnostic setting per service (storage reads = download audit trail)</text>
+  <text x="1125" y="888" font-size="11" fill="#3d3d3a">Defender for Cloud (subscription): Storage · Containers · Key Vaults - Standard</text>
+  <text x="1125" y="906" font-size="11" fill="#5F5E5A">No private endpoint on the workspace; ingestion stays on Azure Monitor paths.</text>
+
+  <!-- ===================== ops team (bottom right) ===================== -->
+
+  <rect x="1110" y="946" width="540" height="184" rx="8" fill="#F1EFE8" stroke="#7A7A72" stroke-width="1.2"/>
+  <text x="1125" y="970" font-size="13" font-weight="bold" fill="#7A7A72">Ops team - operator access</text>
+  <text x="1125" y="990" font-size="10" fill="#3d3d3a">browser · portal · Storage Explorer</text>
+  <text x="1125" y="1008" font-size="10" fill="#3d3d3a">UI path: HTTPS :443 → alb-meridian-ops (TLS terminates) · waf-meridian-ops blocks other IPs</text>
+  <text x="1125" y="1026" font-size="10" fill="#3d3d3a">Entra Conditional Access: ops group blocked outside the same trusted ranges</text>
+  <text x="1125" y="1044" font-size="10" fill="#3d3d3a">Storage path: HTTPS :443 from allow-listed egress → public endpoint (firewall)</text>
+  <text x="1125" y="1062" font-size="10" fill="#3d3d3a">Storage Blob Data Reader on raw, extracted and the landing account</text>
+  <text x="1125" y="1080" font-size="10" fill="#3d3d3a">Download: API authorises + mints single-blob user-delegation SAS;</text>
+  <text x="1125" y="1098" font-size="10" fill="#3d3d3a">browser fetches the blob directly over HTTPS :443 - nothing proxied</text>
+
+  </g>
+
+  <!-- ===================== flows ===================== -->
+
+  <!-- 1. SFTP push: over the top, in the clear band above the guarantees strip -->
+  <path d="M155,150V72H1540V148" fill="none" stroke="#B7791F" stroke-width="1.6" marker-end="url(#arrow-public)"/>
+  <text x="900" y="66" font-size="11" font-weight="bold" fill="#993C1D">1 · SFTP push · :22 · SSH key · landing firewall IP allow-list</text>
+
+  <!-- 2. collector egress: short hop AKS subnet -> pull partners (number only; pull box + NAT box say the rest) -->
+  <path d="M330,360H284" fill="none" stroke="#B7791F" stroke-width="1.6" marker-end="url(#arrow-public)"/>
+  <text x="295" y="400" font-size="10" font-weight="bold" fill="#993C1D" text-anchor="middle" transform="rotate(-90 295 400)">2 · SFTP :22 / HTTPS :443 via NAT</text>
+
+  <!-- 3. router copy landing -> raw, between the storage boxes -->
+  <path d="M1460,326V342" fill="none" stroke="#534AB7" stroke-width="1.6" marker-end="url(#arrow-link)"/>
+  <text x="1468" y="338" font-size="10" fill="#534AB7">3 · router copies landing → raw; BlobCreated (landing-*) → SB AMQP :5671</text>
+
+  <!-- Flows 4/5/6 share the corridor x=1080..1190 between VNet and right column,
+       one 20px lane each (1102 / 1122 / 1142), short rotated labels centred on each lane. -->
+
+  <!-- 6. ops UI via AGC -->
+  <path d="M1190,985H1102V620H1066" fill="none" stroke="#B7791F" stroke-width="1.6" marker-end="url(#arrow-public)"/>
+  <text x="1102" y="800" font-size="10" font-weight="bold" fill="#993C1D" text-anchor="middle" transform="rotate(-90 1102 800)">6 · ops UI HTTPS :443 → HTTP :8080</text>
+
+  <!-- 4. kubectl to API server public FQDN (via the gap below the API-access cell) -->
+  <path d="M1190,1044H1122V716H550V710" fill="none" stroke="#B7791F" stroke-width="1.6" marker-end="url(#arrow-public)"/>
+  <text x="1122" y="880" font-size="10" font-weight="bold" fill="#993C1D" text-anchor="middle" transform="rotate(-90 1122 880)">4 · kubectl HTTPS :443</text>
+
+  <!-- 5. ops download over VPN to the data endpoint -->
+  <path d="M1190,1100H1142V450H1188" fill="none" stroke="#534AB7" stroke-width="1.6" marker-end="url(#arrow-link)"/>
+  <text x="1142" y="520" font-size="10" font-weight="bold" fill="#534AB7" text-anchor="middle" transform="rotate(-90 1142 520)">5 · SAS download HTTPS :443</text>
+
+  <!-- ===================== footer ===================== -->
+
+  <text x="30" y="1110" font-size="10" fill="#5F5E5A">Hand-maintained SVG - keep it in step with infra/terraform/network.tf, vpn.tf, ingress.tf and messaging.tf.</text>
+  <text x="30" y="1128" font-size="10" fill="#5F5E5A">Amber = public internet path, purple = Private Link, blue dashed = subnet, grey dashed = regional association. Names use the default workload = "meridian";</text>
+  <text x="30" y="1146" font-size="10" fill="#5F5E5A">7q2m4z is the random_string.suffix.result example (one shared suffix, so the storage, registry, vault, database and AI account names pair).</text>
+  <text x="30" y="1170" font-size="10" fill="#A32D2D">Lifecycle (lifecycle.tf): landing expires after 30 idle days; extracted cools at 30d and expires at 180d; archive tiers at 90d; raw has no rule (immutable).</text>
+  <text x="30" y="1188" font-size="10" fill="#5F5E5A">Ports/protocols: SFTP SSH :22 · UI/API/SAS/storage HTTPS :443 (TLS terminates at alb-meridian-ops and at each PaaS endpoint) · AGC→pods HTTP :8080 · Service Bus AMQP :5671 · PostgreSQL :5432 · DNS :53 to 168.63.129.16 in-VNet.</text>
+</svg>

@@ -1,0 +1,359 @@
+# Meridian deployment pipeline - infrastructure + Kubernetes manifests.
+#
+# Location note: this file lives in cicd/azure-pipelines.yml. When you create
+# the pipeline in Azure DevOps, select that path as the YAML definition (or
+# copy it to the repo root and adjust the trigger paths below).
+#
+# Prerequisites (one-time, in Azure DevOps):
+#   1. An Azure Resource Manager service connection (workload identity
+#      federation preferred) with the values below replaced. Its principal
+#      needs Contributor on the target scope PLUS Storage Blob Data
+#      Contributor on both storage accounts (shared keys are disabled, so
+#      container creation goes through Entra ID - see terraform.tf).
+#   2. A variable group named `meridian-prod` containing:
+#        azureServiceConnection   - service connection name (used by AzureCLI tasks)
+#        tfBackendResourceGroup   - RG holding the tfstate storage account
+#        tfBackendStorageAccount  - tfstate storage account (bootstrap created out-of-band)
+#        aksResourceGroup         - rg-<workload>          (default: rg-meridian)
+#        aksClusterName           - aks-<workload>        (default: aks-meridian)
+#        subscriptionId           - target subscription
+#        k8sDeployPool            - self-hosted pool IN the VNet for DeployK8s
+#                                   (hosted agents cannot reach the private API)
+#   2b. A Secure File named terraform.tfvars.secure (Library > Secure files)
+#       holding the real terraform.tfvars (required variables are gitignored).
+#   3. An environment named `prod` with manual approvals (the Apply and
+#      DeployK8s stages bind to it; approval pauses the pipeline there).
+#   4. infra/terraform/backend.tf must use the `azurerm` backend block (the
+#      commented one) before the first pipeline run - remote state is what
+#      makes plan/apply from CI safe. The local backend is for throwaway runs.
+#
+# Flow: PRs run Validate only (mocked terraform test + manifest dry-run, no
+# credentials). Pushes to main run Validate -> Plan -> [approval] Apply ->
+# [approval] render infra/k8s placeholders from `terraform output` -> kubectl apply.
+
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - infra/terraform/**
+      - infra/k8s/**
+      - cicd/**
+
+pr:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - infra/terraform/**
+      - infra/k8s/**
+      - cicd/**
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  # DeployK8s must run on a self-hosted agent inside the VNet (or on an
+  # allow-listed network): the AKS API server is private-cluster with its
+  # public FQDN restricted to ops_allowed_cidrs, so Microsoft-hosted agents
+  # cannot reach it. Create the pool/agent in snet-aks and set this name in
+  # the meridian-prod variable group.
+  k8sDeployPool: "REPLACE_WITH_SELF_HOSTED_POOL_IN_VNET"
+  terraformVersion: "1.17.3"
+  tfDir: "$(Build.SourcesDirectory)/infra/terraform"
+  k8sDir: "$(Build.SourcesDirectory)/infra/k8s"
+
+stages:
+  # ---------------------------------------------------------------------------
+  # Stage 1: Validate - no Azure credentials, safe for PRs.
+  # ---------------------------------------------------------------------------
+  - stage: Validate
+    displayName: "Validate (fmt, validate, terraform test, manifest dry-run)"
+    jobs:
+      - job: Validate
+        steps:
+          - bash: |
+              set -euo pipefail
+              if ! command -v terraform >/dev/null 2>&1; then
+                curl -fsSL "https://releases.hashicorp.com/terraform/$(terraformVersion)/terraform_$(terraformVersion)_linux_amd64.zip" -o /tmp/tf.zip
+                python3 -m zipfile -e /tmp/tf.zip /tmp/tfbin
+                sudo ln -sf /tmp/tfbin/terraform /usr/local/bin/terraform
+              fi
+              terraform version
+            displayName: "Install Terraform $(terraformVersion)"
+
+          - bash: |
+              set -euo pipefail
+              cd "$(tfDir)"
+              terraform fmt -check -recursive
+              terraform init -input=false -backend=false
+              terraform validate
+              terraform test
+            displayName: "terraform fmt / validate / test (mocked)"
+
+          - bash: |
+              set -euo pipefail
+              # Parse-check every manifest. kubectl --dry-run=client is NOT
+              # used here: with no cluster configured it cannot resolve CRD
+              # kinds (ScaledObject, Gateway, SecretProviderClass). Server
+              # dry-run happens in DeployK8s, after rendering.
+              python3 - <<'PYEOF'
+              import glob, yaml
+              for f in sorted(glob.glob("$(k8sDir)/*.yaml")):
+                  docs = list(yaml.safe_load_all(open(f)))
+                  assert all(isinstance(d, dict) and "kind" in d for d in docs), f
+              print("all manifests parse")
+              PYEOF
+            displayName: "Parse-check infra/k8s manifests"
+
+  # ---------------------------------------------------------------------------
+  # Stage 2: Plan - real plan against the azurerm backend, artifact for apply.
+  # ---------------------------------------------------------------------------
+  - stage: PlanInfra
+    displayName: "Plan infrastructure"
+    dependsOn: Validate
+    condition: |
+      and(
+        succeeded(),
+        eq(variables['Build.SourceBranchName'], 'main'),
+        ne(variables['Build.Reason'], 'PullRequest')
+      )
+    jobs:
+      - job: Plan
+        steps:
+          # Required variables (ops_allowed_cidrs, raw_retention_days, partners,
+          # ops group, TLS host/secrets) live in a Secure File, never in git.
+          # Upload terraform.tfvars as 'terraform.tfvars.secure' in
+          # Pipelines > Library > Secure files.
+          - task: DownloadSecureFile@1
+            name: tfvarsSecure
+            displayName: "Download secure terraform.tfvars"
+            inputs:
+              secureFile: "terraform.tfvars.secure"
+
+          - bash: |
+              set -euo pipefail
+              if ! command -v terraform >/dev/null 2>&1; then
+                curl -fsSL "https://releases.hashicorp.com/terraform/$(terraformVersion)/terraform_$(terraformVersion)_linux_amd64.zip" -o /tmp/tf.zip
+                python3 -m zipfile -e /tmp/tf.zip /tmp/tfbin
+                sudo ln -sf /tmp/tfbin/terraform /usr/local/bin/terraform
+              fi
+            displayName: "Install Terraform $(terraformVersion)"
+
+          - task: AzureCLI@2
+            displayName: "terraform init (azurerm backend) + plan"
+            inputs:
+              azureSubscription: "$(azureServiceConnection)"
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                export ARM_SUBSCRIPTION_ID="$(subscriptionId)"
+                cd "$(tfDir)"
+                terraform init -input=false \
+                  -backend-config="resource_group_name=$(tfBackendResourceGroup)" \
+                  -backend-config="storage_account_name=$(tfBackendStorageAccount)" \
+                  -backend-config="container_name=tfstate" \
+                  -backend-config="key=meridian.tfstate"
+                terraform validate
+                terraform plan -input=false -var-file="$(tfvarsSecure.secureFilePath)" -out="$(Build.ArtifactStagingDirectory)/tfplan"
+
+          - task: PublishPipelineArtifact@1
+            displayName: "Publish tfplan"
+            inputs:
+              targetPath: "$(Build.ArtifactStagingDirectory)/tfplan"
+              artifact: tfplan
+              publishLocation: container
+
+  # ---------------------------------------------------------------------------
+  # Stage 3: Apply - gated by the prod environment approval.
+  # ---------------------------------------------------------------------------
+  - stage: ApplyInfra
+    displayName: "Apply infrastructure"
+    dependsOn: PlanInfra
+    condition: succeeded()
+    jobs:
+      - deployment: Apply
+        environment: prod
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: DownloadPipelineArtifact@2
+                  inputs:
+                    artifact: tfplan
+                    path: "$(Pipeline.Workspace)/tfplan-artifact"
+
+                - task: AzureCLI@2
+                  displayName: "terraform apply tfplan + capture outputs"
+                  inputs:
+                    azureSubscription: "$(azureServiceConnection)"
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      export ARM_SUBSCRIPTION_ID="$(subscriptionId)"
+                      if ! command -v terraform >/dev/null 2>&1; then
+                        curl -fsSL "https://releases.hashicorp.com/terraform/$(terraformVersion)/terraform_$(terraformVersion)_linux_amd64.zip" -o /tmp/tf.zip
+                        python3 -m zipfile -e /tmp/tf.zip /tmp/tfbin
+                        sudo ln -sf /tmp/tfbin/terraform /usr/local/bin/terraform
+                      fi
+                      cd "$(tfDir)"
+                      terraform init -input=false \
+                        -backend-config="resource_group_name=$(tfBackendResourceGroup)" \
+                        -backend-config="storage_account_name=$(tfBackendStorageAccount)" \
+                        -backend-config="container_name=tfstate" \
+                        -backend-config="key=meridian.tfstate"
+                      terraform apply -input=false "$(Pipeline.Workspace)/tfplan-artifact/tfplan"
+                      terraform output -json > "$(Build.ArtifactStagingDirectory)/tf-outputs.json"
+
+                - task: PublishPipelineArtifact@1
+                  displayName: "Publish terraform outputs for manifest rendering"
+                  inputs:
+                    targetPath: "$(Build.ArtifactStagingDirectory)/tf-outputs.json"
+                    artifact: tf-outputs
+                    publishLocation: container
+
+  # ---------------------------------------------------------------------------
+  # Stage 4: DeployK8s - render placeholders from terraform outputs, then
+  # server-side dry-run, apply, and rollout checks.
+  # ---------------------------------------------------------------------------
+  - stage: DeployK8s
+    displayName: "Render + apply Kubernetes manifests"
+    dependsOn: ApplyInfra
+    condition: succeeded()
+    jobs:
+      - deployment: DeployK8s
+        pool:
+          name: "$(k8sDeployPool)"
+        environment: prod
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: DownloadPipelineArtifact@2
+                  inputs:
+                    artifact: tf-outputs
+                    path: "$(Pipeline.Workspace)/tf-outputs"
+
+                - bash: |
+                    set -euo pipefail
+                    python3 - <<'PYEOF'
+                    import json, re, shutil
+                    from pathlib import Path
+
+                    src = Path("$(k8sDir)")
+                    dst = Path("$(Build.ArtifactStagingDirectory)/k8s-rendered")
+                    if dst.exists():
+                        shutil.rmtree(dst)
+                    shutil.copytree(src, dst, ignore=shutil.ignore_patterns("README.md"))
+
+                    out = json.load(open("$(Pipeline.Workspace)/tf-outputs/tf-outputs.json"))
+                    def v(name):
+                        return out[name]["value"]
+
+                    acr = v("acr_login_server")
+                    client_ids = v("workload_identity_client_ids")
+                    key_vault = v("key_vault_name")
+                    accounts = v("storage_accounts")
+
+                    def sub_file(path, pairs):
+                        text = path.read_text()
+                        for old, new in pairs:
+                            text = text.replace(old, new)
+                        path.write_text(text)
+
+                    # The HTTPS listener needs real cert/key secret names;
+                    # fail early with a clear message instead of rendering junk.
+                    if not v("ops_tls_certificate_secret_name") or not v("ops_tls_key_secret_name"):
+                        raise SystemExit("ops_tls_certificate_secret_name / ops_tls_key_secret_name outputs are empty - set them (and upload the PEM secrets to Key Vault) in terraform.tfvars, or the Gateway HTTPS listener cannot be programmed.")
+
+                    # ConfigMap values (both namespaces, same keys).
+                    for name in ("01-configmap.yaml",):
+                        pairs = [
+                            ('LANDING_STORAGE_ACCOUNT: "REPLACE_ME"', f'LANDING_STORAGE_ACCOUNT: "{accounts["landing"]}"'),
+                            ('DATA_STORAGE_ACCOUNT: "REPLACE_ME"', f'DATA_STORAGE_ACCOUNT: "{accounts["data"]}"'),
+                            ('LANDING_BLOB_ENDPOINT: "REPLACE_ME"', f'LANDING_BLOB_ENDPOINT: "https://{accounts["landing"]}.blob.core.windows.net"'),
+                            ('DATA_BLOB_ENDPOINT: "REPLACE_ME"', f'DATA_BLOB_ENDPOINT: "https://{accounts["data"]}.blob.core.windows.net"'),
+                            ('SERVICEBUS_HOST: "REPLACE_ME"', f'SERVICEBUS_HOST: "{v("servicebus_host")}"'),
+                            ('POSTGRES_HOST: "REPLACE_ME"', f'POSTGRES_HOST: "{v("postgres_fqdn")}"'),
+                            ('POSTGRES_USER: "REPLACE_ME"', 'POSTGRES_USER: "api"'),  # per-component env overrides this in each Deployment
+                            ('OPENAI_ENDPOINT: "REPLACE_ME"', f'OPENAI_ENDPOINT: "{v("openai_endpoint")}"'),
+                            ('DOCINTEL_ENDPOINT: "REPLACE_ME"', f'DOCINTEL_ENDPOINT: "{v("document_intelligence_endpoint")}"'),
+                        ]
+                        sub_file(dst / name, pairs)
+
+                    # ServiceAccounts: four REPLACE_ME in document order.
+                    sa = dst / "02-serviceaccounts.yaml"
+                    text = sa.read_text()
+                    for key in ("router", "extractor", "api", "assistant"):
+                        text = text.replace('"REPLACE_ME"', f'"{client_ids[key]}"', 1)
+                    sa.write_text(text)
+
+                    # Key Vault CSI: vault name (both namespaces) + TLS cert/key secret names (ops class).
+                    sub_file(dst / "03-secretproviderclasses.yaml",
+                             [('keyvaultName: "REPLACE_ME"', f'keyvaultName: "{key_vault}"'),
+                              ('REPLACE_ME_CERT_SECRET', v("ops_tls_certificate_secret_name")),
+                              ('REPLACE_ME_KEY_SECRET', v("ops_tls_key_secret_name"))])
+
+                    # KEDA trigger identities: router (10) and extractor (11).
+                    sub_file(dst / "10-ingest-router.yaml",
+                             [('"REPLACE_ME"', f'"{client_ids["router"]}"')])
+                    sub_file(dst / "11-unzip-worker.yaml",
+                             [('"REPLACE_ME"', f'"{client_ids["extractor"]}"')])
+
+                    # BYO binding first (its placeholder must NOT fall through
+                    # to the hostname substitution below).
+                    sub_file(dst / "30-gateway.yaml",
+                             [('alb.networking.azure.io/alb-id: "REPLACE_ME"', f'alb.networking.azure.io/alb-id: "{v("alb_resource_id")}"')])
+
+                    # Images + gateway hostnames (custom hostname if configured,
+                    # else the AGC frontend FQDN) across all files.
+                    hostname = v("ops_hostname") or v("ops_ui_fqdn")
+                    for path in dst.glob("*.yaml"):
+                        text = path.read_text()
+                        text = text.replace("REPLACE_ACR_LOGIN_SERVER", acr)
+                        text = text.replace('"REPLACE_ME"', f'"{hostname}"')
+                        path.write_text(text)
+
+                    leftovers = [str(p) for p in dst.glob("*.yaml") if "REPLACE_ME" in p.read_text() or "REPLACE_ACR" in p.read_text()]
+                    if leftovers:
+                        raise SystemExit(f"Unrendered placeholders remain: {leftovers}")
+                    print(f"Rendered manifests to {dst}")
+                    PYEOF
+                  displayName: "Render manifests from terraform outputs"
+
+                - task: AzureCLI@2
+                  displayName: "Get AKS credentials, dry-run, apply, rollout status"
+                  inputs:
+                    azureSubscription: "$(azureServiceConnection)"
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      az aks get-credentials \
+                        --resource-group "$(aksResourceGroup)" \
+                        --name "$(aksClusterName)" \
+                        --overwrite-existing
+                      RENDERED="$(Build.ArtifactStagingDirectory)/k8s-rendered"
+                      # Server dry-run catches CRD/schema errors before anything changes.
+                      for f in "$RENDERED"/*.yaml; do
+                        kubectl apply --dry-run=server -f "$f"
+                      done
+                      for f in "$RENDERED"/*.yaml; do
+                        kubectl apply -f "$f"
+                      done
+                      # Always-on workloads must come up; KEDA-scaled workers
+                      # legitimately sit at 0 replicas until queues have depth,
+                      # so only the long-running Deployments are awaited here.
+                      kubectl rollout status deployment/ingest-router -n ingest --timeout=300s
+                      kubectl rollout status deployment/failure-handler -n ingest --timeout=300s
+                      kubectl rollout status deployment/ops-api -n ops --timeout=300s
+                      kubectl rollout status deployment/ops-web -n ops --timeout=300s
+                      kubectl rollout status deployment/assistant -n ops --timeout=300s
+                      kubectl rollout status deployment/unzip-worker -n ingest --timeout=300s || true
+                      kubectl rollout status deployment/register-parser -n ingest --timeout=300s || true
+                      kubectl rollout status deployment/pdf-extractor -n ingest --timeout=300s || true
+                      echo "DeployK8s complete. Scaled-to-zero workers will start on first queue messages."

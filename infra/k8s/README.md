@@ -1,0 +1,117 @@
+# Meridian Kubernetes manifests
+
+Plain manifests (no Helm) for the workloads that run on the private AKS
+cluster provisioned by `infra/terraform`. Apply in filename order:
+
+```bash
+cd infra/terraform
+terraform output -json > /tmp/tf-outputs.json   # source of every REPLACE_ME below
+
+kubectl apply -f ../../infra/k8s/00-namespaces.yaml
+kubectl apply -f ../../infra/k8s/01-configmap.yaml     # fill from terraform output first
+kubectl apply -f ../../infra/k8s/02-serviceaccounts.yaml
+kubectl apply -f ../../infra/k8s/03-secretproviderclasses.yaml
+kubectl apply -f ../../infra/k8s/10-ingest-router.yaml
+kubectl apply -f ../../infra/k8s/11-unzip-worker.yaml
+kubectl apply -f ../../infra/k8s/12-register-parser.yaml
+kubectl apply -f ../../infra/k8s/13-pdf-extractor.yaml
+kubectl apply -f ../../infra/k8s/14-collector-cronjob.yaml
+kubectl apply -f ../../infra/k8s/15-failure-handler.yaml
+kubectl apply -f ../../infra/k8s/20-ops-api.yaml
+kubectl apply -f ../../infra/k8s/21-ops-web.yaml
+kubectl apply -f ../../infra/k8s/22-assistant.yaml
+kubectl apply -f ../../infra/k8s/30-gateway.yaml
+kubectl apply -f ../../infra/k8s/40-networkpolicies.yaml
+```
+
+## What each file is
+
+| File | Contents |
+|---|---|
+| `00-namespaces.yaml` | `ingest` and `ops` namespaces |
+| `01-configmap.yaml` | Shared endpoint/queue configuration (`meridian-config`, both namespaces) |
+| `02-serviceaccounts.yaml` | One SA per workload identity, Workload Identity annotations |
+| `03-secretproviderclasses.yaml` | Key Vault CSI mounts for pull-partner credentials |
+| `10-ingest-router.yaml` | Router Deployment (+KEDA scaler, min 1), router TriggerAuthentication |
+| `11-unzip-worker.yaml` | Unzip Deployment (scale-from-zero) + KEDA, extractor TriggerAuthentication |
+| `12-register-parser.yaml` | Register parser Deployment + KEDA |
+| `13-pdf-extractor.yaml` | PDF extractor Deployment + KEDA (Document Intelligence) |
+| `14-collector-cronjob.yaml` | Scheduled pull collector (router identity, KV-mounted credentials) |
+| `15-failure-handler.yaml` | Failure & status handler: DLQ → FAILED with reason in PostgreSQL |
+| `20-ops-api.yaml` | Ops API Deployment + Service + PDB + HPA |
+| `21-ops-web.yaml` | Ops web UI Deployment + Service + PDB (no workload identity) |
+| `22-assistant.yaml` | AI assistant Deployment + Service + HPA |
+| `30-gateway.yaml` | AGC Gateway + HTTPRoutes (`/` web, `/api`, `/assistant`) |
+| `40-networkpolicies.yaml` | Default-deny + explicit allowances, both namespaces |
+
+## Placeholders - fill from Terraform output
+
+Every `REPLACE_ME` / `REPLACE_ACR_LOGIN_SERVER` in these files comes from
+`infra/terraform/outputs.tf`:
+
+| Placeholder | Terraform output |
+|---|---|
+| `workload_identity_client_ids.*` | `workload_identity_client_ids` |
+| storage account names / blob endpoints | `storage_accounts` (+ derive `https://<name>.blob.core.windows.net`) |
+| `POSTGRES_HOST` | `postgres_fqdn` |
+| `SERVICEBUS_HOST` (KEDA `namespaceFromEnv`) | `servicebus_host` (already wired via the `meridian-config` ConfigMap into each scaled pod's env) |
+| `keyvaultName` | `key_vault_name` |
+| `OPENAI_ENDPOINT` / `DOCINTEL_ENDPOINT` | `openai_endpoint` / `document_intelligence_endpoint` |
+| `REPLACE_ACR_LOGIN_SERVER/<image>` | `acr_login_server` |
+| Gateway `hostnames` | `ops_hostname` (or `ops_ui_fqdn` until a custom domain exists) |
+| Gateway `alb-id` annotation | `alb_resource_id` (BYO binding to the Terraform-managed frontend `ops`) |
+
+`terraform.tfvars` values that also matter: `postgres_admin_group` must be set
+before first apply (below), and partner definitions in `partners` should be
+mirrored into the `partners` table the collector and router read.
+
+## Identity wiring (why the pieces fit)
+
+- Service account subjects (`system:serviceaccount:ingest:router`, …) match
+  `local.workload_identities` exactly; the federated credentials are in
+  `infra/terraform/identity.tf`. Changing a namespace or SA name here without
+  changing Terraform breaks token exchange silently - pods get 401s, not
+  apply errors.
+- Pod templates carry `azure.workload.identity/use: "true"`; the ops web UI
+  deliberately does not (it needs no Azure identity).
+- `ops-web` has no service account binding at all and keeps
+  `automountServiceAccountToken: false`, like every workload here.
+
+## Caveats to resolve at first apply
+
+1. **KEDA + Service Bus identity auth.** ScaledObjects use a
+   `TriggerAuthentication` with `podIdentity.provider: azure-workload`
+   because the namespace has local auth disabled - there is intentionally no
+   connection string anywhere. Confirm your KEDA version supports workload
+   identity for the `azure-servicebus` scaler; if it requires a connection
+   string, use an external scaler rather than re-enabling SAS keys.
+2. **PostgreSQL Entra logins.** Password auth is off, so each workload
+   identity needs a login role in PostgreSQL created by the Entra admin
+   (`postgres_admin_group` in Terraform). Until `router`, `extractor`, `api`
+   roles exist, pods authenticate as identities PostgreSQL doesn’t know and
+   the DB is unreachable.
+3. **TLS / custom hostname.** `30-gateway.yaml` terminates TLS at the AGC
+   frontend (HTTPS :443) with the `ops-tls` Secret synced from Key Vault by
+   `03-secretproviderclasses.yaml`. To enable: set Terraform
+   `ops_hostname` plus `ops_tls_certificate_secret_name` /
+   `ops_tls_key_secret_name`, upload the PEM certificate chain and key as
+   those two Key Vault secrets, and apply `03-` before `30-` (Terraform
+   manages the parent DNS zone + CNAME to the frontend). Until the Secret
+   syncs, the Gateway reports not programmed and serves nothing - the safe
+   failure mode; there is deliberately no HTTP listener.
+4. **AGC namespace label.** `40-networkpolicies.yaml` allows ingress from
+   namespace `azure-alb-system`; if your AGC controller install
+   namespaces pods differently, update the two `allow-from-agc` policies or
+   the UI/API will be unreachable through the Gateway.
+5. **Collector cadence.** One nightly CronJob sweep (02:00 Asia/Singapore) is a placeholder: per-partner
+   due-checks happen in application code against the `partners` table
+   (populated from Terraform’s `partners` variable). Split into per-cadence
+   CronJobs when partners need different schedules.
+6. **NetworkPolicy window.** `40-` sorts after the workloads; on a fresh
+   cluster there is a brief window where pods run before default-deny lands.
+   Apply `40-networkpolicies.yaml` right after the namespaces if that window
+   matters to you.
+7. **Vendor secrets.** `03-secretproviderclasses.yaml` has one example object.
+   Add one Key Vault secret per pull partner credential
+   (`pull-<slug>-sftp-password`, `pull-<slug>-api-key`) and one `objects`
+   entry each; the collector reads them from `/mnt/secrets/kv`.

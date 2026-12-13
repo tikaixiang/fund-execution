@@ -1,0 +1,235 @@
+# NetworkPolicies: default-deny per namespace, then explicit allowances.
+#
+# The cluster runs the Azure network policy engine (network.tf/aks.tf), so
+# these are enforced. External destinations (storage, Service Bus,
+# PostgreSQL, cognitive services, vendor endpoints) resolve to VNet-private
+# IPs via private endpoints, so egress is expressed as the VNet range
+# 10.20.0.0/16 plus the NAT egress path for internet destinations (pull
+# partners), which leaves via ng-meridian and is NOT an ipBlock exception -
+# it is the subnet's default route.
+#
+# AGC-forwarded traffic originates in the Azure fabric (snet-agc), not in
+# controller pods, so allow-from-agc pairs a namespace peer with an ipBlock
+# peer for that subnet — see the comment on those policies. Keep the ipBlock
+# CIDR in step with var.agc_subnet_prefixes in Terraform.
+---
+# ---- ingest ---------------------------------------------------------------
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: ingest
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: ingest
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# Workers reach Azure PaaS over private endpoints (10.20.16.0/24 is inside the
+# VNet range) and PostgreSQL in snet-postgres (10.20.19.0/24, same range).
+# Vendor pull targets are reached through the NAT gateway on the default
+# route, which no ipBlock rule here can or should enumerate.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-azure-vnet
+  namespace: ingest
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.20.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 5671   # Service Bus AMQPS (Entra auth still applies at the service)
+---
+# Internet egress is collector-only: vendor SFTP/API pulls leave via the NAT
+# gateway. No other ingest pod may initiate traffic off-VNet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-collector-internet
+  namespace: ingest
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: collector
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+          except:
+            - 10.20.0.0/16
+      ports:
+        - protocol: TCP
+          port: 22     # collector SFTP to pull partners, via NAT egress
+        - protocol: TCP
+          port: 443    # collector API pulls, via NAT egress
+---
+# ---- ops ------------------------------------------------------------------
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: ops
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: ops
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# AGC is the only ingress source. Its controller namespace is created by the
+# azure-alb-system add-on; adjust the label if your install differs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-agc
+  namespace: ops
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: ops-web
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        # Namespace peer kept for controller-originated traffic (health/internal).
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: azure-alb-system
+        # AGC data-plane traffic originates in the Azure fabric from the
+        # snet-agc subnet (default 10.20.18.0/24 = var.agc_subnet_prefixes in
+        # Terraform; update here if you change that variable). Without this
+        # peer, default-deny drops forwarded requests even when the Gateway
+        # is Programmed.
+        - ipBlock:
+            cidr: 10.20.18.0/24
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-agc
+  namespace: ops
+spec:
+  podSelector:
+    matchExpression:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [ops-api, assistant]
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        # Namespace peer kept for controller-originated traffic (health/internal).
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: azure-alb-system
+        # AGC data-plane traffic originates in the Azure fabric from the
+        # snet-agc subnet (default 10.20.18.0/24 = var.agc_subnet_prefixes in
+        # Terraform; update here if you change that variable). Without this
+        # peer, default-deny drops forwarded requests even when the Gateway
+        # is Programmed.
+        - ipBlock:
+            cidr: 10.20.18.0/24
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+# Assistant calls the Ops API over ClusterIP dns (its only data path: the
+# assistant holds no storage or database write identity).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-assistant-to-api
+  namespace: ops
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: ops-api
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: assistant
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-azure-vnet
+  namespace: ops
+spec:
+  # ops-web deliberately excluded: it serves a static bundle and needs no
+  # Azure egress (its replies to allowed ingress ride the connection track).
+  podSelector:
+    matchExpression:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [ops-api, assistant]
+  policyTypes: [Egress]
+  egress:
+    # ops-api / assistant -> ops-api ClusterIP is same-namespace pod traffic,
+    # allowed by allow-assistant-to-api on the receiving side; egress policy
+    # must also permit it, hence the podSelector rule below.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ops-api
+      ports:
+        - protocol: TCP
+          port: 8080
+    - to:
+        - ipBlock:
+            cidr: 10.20.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 5671   # Service Bus AMQPS (Entra auth still applies at the service)

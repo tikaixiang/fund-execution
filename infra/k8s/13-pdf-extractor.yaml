@@ -1,0 +1,110 @@
+# PDF extractor: statement PDFs -> key figures via Document Intelligence.
+#
+# Consumes `pdf-extract`: reads the child PDF from extracted/, sends it to
+# Document Intelligence with the identity's Entra token (no API key exists),
+# stores figures + per-field confidence in PostgreSQL, and routes low
+# confidence to FAILED with the reason. Parent ZIP status rolls up from its
+# children in the database (application logic, not manifests).
+#
+# Identity: extractor (read raw/ + extracted write is unzip's; Cognitive
+# Services User on the DI account, SB receive pdf-extract).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pdf-extractor
+  namespace: ingest
+  labels:
+    app.kubernetes.io/name: pdf-extractor
+    app.kubernetes.io/part-of: meridian
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pdf-extractor
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pdf-extractor
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: extractor
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: pdf-extractor
+          # image: <acr_login_server>/pdf-extractor:<tag>
+          image: REPLACE_ACR_LOGIN_SERVER/pdf-extractor:1.0.0
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: meridian-config
+          env:
+            - name: COMPONENT
+              value: pdf-extractor
+            - name: POSTGRES_USER
+              value: extractor
+            # Below the confidence floor, extraction fails the file rather
+            # than storing guesses as figures.
+            - name: MIN_CONFIDENCE
+              value: "0.85"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pdf-extractor
+  namespace: ingest
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: pdf-extractor
+  minReplicaCount: 0
+  maxReplicaCount: 6
+  pollingInterval: 15
+  cooldownPeriod: 180
+  triggers:
+    - type: azure-servicebus
+      metadata:
+        namespaceFromEnv: SERVICEBUS_HOST
+        queueName: pdf-extract
+        messageCount: "5"
+      authenticationRef:
+        name: keda-azure-workload-identity-extractor

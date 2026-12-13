@@ -1,0 +1,117 @@
+# AI assistant service: the chat backend behind the ops UI's assistant panel.
+#
+# Answers questions about file status ("which partners failed today?") by
+# calling read-only tools on the Ops API - it holds no database credentials
+# for writing and no storage role at all (its only grant is Cognitive
+# Services OpenAI User on the OpenAI account). Guardrails (read-only tools,
+# RBAC-scoped answers, no free-form SQL, audited prompts) are application
+# behaviour; what the manifests enforce is the blast radius: this identity
+# cannot write anywhere even if the model is fully compromised.
+#
+# Identity: assistant (Cognitive Services OpenAI User only).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: assistant
+  namespace: ops
+  labels:
+    app.kubernetes.io/name: assistant
+    app.kubernetes.io/part-of: meridian
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: assistant
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: assistant
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: assistant
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: assistant
+          # image: <acr_login_server>/assistant:<tag>
+          image: REPLACE_ACR_LOGIN_SERVER/assistant:1.0.0
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: meridian-config
+          env:
+            - name: COMPONENT
+              value: assistant
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: assistant
+  namespace: ops
+  labels:
+    app.kubernetes.io/name: assistant
+    app.kubernetes.io/part-of: meridian
+spec:
+  selector:
+    app.kubernetes.io/name: assistant
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: assistant
+  namespace: ops
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: assistant
+  minReplicas: 2
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

@@ -1,0 +1,27 @@
+---
+fail_fast: false
+default_install_hook_types: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0  # Use the ref you want to point at
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args:
+          - --fix=lf
+      - id: check-yaml
+        args:
+          - --allow-multiple-documents
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-added-large-files
+        # 5 MiB: screenshots are content, 40 MiB screenshots are accidents.
+        # Builtin checks only files staged for addition; add --enforce-all to
+        # also fail on already-tracked files over the limit.
+        args:
+          - --maxkb=5120
+      - id: check-executables-have-shebangs
+      - id: detect-private-key

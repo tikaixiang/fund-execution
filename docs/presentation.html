@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meridian - Fund Execution ingestion platform</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{--ink:#2C2C2A;--muted:#5F5E5A;--accent:#185FA5;--green:#0F6E56;--amber:#B7791F;--purple:#534AB7;--bg:#fff;--panel:#F5F5F3}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Helvetica,Arial,sans-serif;color:var(--ink);background:#ECEAE4}
+  .deck{max-width:1180px;margin:0 auto;padding:24px 16px 80px}
+  .slide{display:none;background:var(--bg);border-radius:14px;padding:44px 52px;min-height:640px;box-shadow:0 4px 24px rgba(0,0,0,.08)}
+  .slide.active{display:block}
+  h1{font-size:42px;margin:0 0 12px}
+  h2{font-size:30px;margin:0 0 20px;color:var(--accent)}
+  h3{font-size:18px;margin:22px 0 8px}
+  p,li{font-size:17px;line-height:1.55}
+  .sub{color:var(--muted);font-size:19px}
+  .kicker{color:var(--amber);font-weight:bold;letter-spacing:.08em;text-transform:uppercase;font-size:13px}
+  ul{padding-left:22px} li{margin:7px 0}
+  table{border-collapse:collapse;width:100%;margin:14px 0}
+  th,td{border:1px solid #D8D5CB;padding:9px 12px;font-size:15px;text-align:left;vertical-align:top}
+  th{background:var(--panel)}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+  .card{background:var(--panel);border-radius:10px;padding:16px 20px}
+  .card h3{margin-top:4px}
+  .slide img.diagram{width:100%;height:auto;border:1px solid #D8D5CB;border-radius:10px;background:#fff}
+  .num{display:inline-block;background:var(--accent);color:#fff;border-radius:50%;width:26px;height:26px;text-align:center;line-height:26px;font-size:14px;font-weight:bold;margin-right:8px}
+  .warn{color:#A32D2D;font-weight:bold}
+  .nav{position:fixed;bottom:0;left:0;right:0;background:#2C2C2A;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:10px 18px;font-size:14px}
+  .nav button{background:#444441;color:#fff;border:0;border-radius:8px;padding:8px 16px;font-size:15px;cursor:pointer}
+  .nav button:hover{background:#5F5E5A}
+  .progress{height:4px;background:#D8D5CB}.progress>div{height:4px;background:var(--accent);width:0%}
+  @media print{.slide{display:block!important;page-break-after:always;box-shadow:none;min-height:auto}.nav,.progress{display:none}}
+</style>
+</head>
+<body>
+<div class="progress"><div id="bar"></div></div>
+<main class="deck">
+
+<section class="slide active">
+  <p class="kicker lover">Meridian · Fund execution</p>
+  <h1>File ingestion &amp; operations platform</h1>
+  <p class="sub">12 partners. Registers and statements arriving daily. Every file tracked, every failure explained, every original immutable.</p>
+  <h3>Session agenda</h3>
+  <ul>
+    <li>The problem and what “done” looks like for the ops team</li>
+    <li>Architecture walk-through - following one file end to end</li>
+    <li>Storage, compute and security design decisions (and the alternatives rejected)</li>
+    <li>Network topology on Azure in production</li>
+    <li>Deployment pipeline, costs/risks, and what we’d do with more time</li>
+  </ul>
+  <p><span class="num">1</span>Use ← → arrow keys or the buttons below. Print stylesheet included (Ctrl/Cmd+P → PDF).</p>
+</section>
+
+<section class="slide">
+  <h2>The problem</h2>
+  <div class="cols">
+    <div class="card"><h3>What arrives, every day</h3>
+      <ul>
+        <li><b>12 partners</b> - 8 push files to us over SFTP, 4 we collect from by SFTP/API on a schedule</li>
+        <li><b>CSV/XLSX registers</b> and <b>ZIPs of PDF statements</b></li>
+        <li>Files land at unpredictable times, sometimes malformed, sometimes twice</li>
+      </ul></div>
+    <div class="card"><h3>What ops needs</h3>
+      <ul>
+        <li>A list of every file with live status: <b>RECEIVED → LOADED</b>, or <b>FAILED + reason</b></li>
+        <li><b>Reprocess</b> any file safely, on demand</li>
+        <li><b>Download the original</b> for investigation</li>
+        <li>Answers by partner (“who failed today?”) without manual digging</li>
+      </ul></div>
+  </div>
+  <p>Design centre: <b>partner data is never co-mingled</b>, originals are <b>immutable</b>, and the ops UI is the only human surface.</p>
+</section>
+
+<section class="slide">
+  <h2>Architecture at a glance</h2>
+  <img class="diagram" src="meridian_architecture.v2.svg" alt="Meridian target architecture diagram">
+  <p class="sub">Full-size version: <code>docs/meridian_architecture.v2.svg</code>. Next slide follows the arrows.</p>
+</section>
+
+<section class="slide">
+  <h2>Follow one file</h2>
+  <ol>
+    <li><b>Arrive</b> - push partner uploads over SFTP into <code>landing-&lt;partner&gt;</code>; pull partner is fetched by the collector CronJob through the NAT egress IP partners allow-list.</li>
+    <li><b>Register</b> - `BlobCreated` fires through Event Grid to Service Bus <code>file-received</code>; the router records <b>RECEIVED</b>, hashes (sha256 dedupe), copies the original to <code>raw/</code>, purges landing.</li>
+    <li><b>Route</b> - registers → <code>parse</code>; ZIPs → <code>unzip</code>, whose children become tracked files of their own.</li>
+    <li><b>Process</b> - KEDA-scaled workers: CSV/XLSX validate → staging → idempotent merge; PDFs → Document Intelligence → key figures with confidence scores.</li>
+    <li><b>Finish or fail loudly</b> - success marks <b>LOADED</b>; retries exhaust into the DLQ and the failure handler marks <b>FAILED + reason</b> (low PDF confidence included). Parent ZIP status rolls up from children.</li>
+    <li><b>Operate</b> - ops filters by status/partner, clicks reprocess (safe: sha256 + file_id idempotency), or downloads the original - the API authorises and redirects to a short-lived SAS; bytes go browser↔storage, never through a pod.</li>
+    <li><b>Ask</b> - the AI assistant answers status questions via read-only tools on the API. It holds no storage or database write rights.</li>
+  </ol>
+</section>
+
+<section class="slide">
+  <h2>Storage: two accounts, split by lifecycle</h2>
+  <table>
+    <tr><th></th><th>Landing account</th><th>Data account</th></tr>
+    <tr><td><b>Purpose</b></td><td>Transient partner drop zone (SFTP)</td><td>System of record</td></tr>
+    <tr><td><b>Namespace</b></td><td>HNS - required by SFTP; disables versioning/WORM</td><td>Flat - versioning + change feed + container WORM available</td></tr>
+    <tr><td><b>Isolation</b></td><td>One <code>landing-&lt;slug&gt;</code> container per partner; each SFTP user scoped to its own container only</td><td><code>raw/</code> (WORM-locked) · <code>extracted/</code> · <code>archive/</code></td></tr>
+    <tr><td><b>Keys</b></td><td>SSH keys only, no delete permission</td><td>No shared keys at all - Entra/workload identity only</td></tr>
+    <tr><td><b>Retention</b></td><td>Router purges after copy; lifecycle deletes leftovers after 30 days</td><td><code>raw</code> locked for <code>raw_retention_days</code> (7 yrs); <code>extracted</code> expires at 180d (regenerable)</td></tr>
+  </table>
+  <p><b>Why per-partner containers, not folders + ACLs?</b> A home directory is a starting folder, not a restriction - one bad ACL leaks Partner A’s register to Partner B. Container scope is enforced by Azure on every request, is fully Terraform-managed, and makes partner identity derivable from the event subject.</p>
+</section>
+
+<section class="slide">
+  <h2>Compute: private AKS, queue-driven scaling</h2>
+  <ul>
+    <li><b>Private cluster</b>, zonal node pools, no local accounts - Entra ID + Azure RBAC via kubelogin</li>
+    <li><b>3 system nodes for High Availability (HA)</b> - one per zone across zones 1-3, so a zone loss or rolling node upgrade never takes down cluster services (DNS, add-ons)</li>
+    <li><b>Router always-on</b> (min 1 replica); <b>unzip / parser / PDF workers scale from zero</b> with KEDA on Service Bus depth - busy evenings cost, idle nights don’t</li>
+    <li><b>Collector CronJob</b> runs the nightly pull sweep from the NAT egress IP partners allow-list</li>
+    <li><b>Deterministic egress:</b> all cluster traffic exits via the NAT gateway’s static IP, so pull partners allow-list one address</li>
+    <li><b>Key-less everywhere:</b> four workload identities (router / extractor / api / assistant), each federated to one service account, each scoped to exactly the queues/containers it needs. SecretProviderClass mounts the few vendor credentials that exist</li>
+    <li>Images from a <b>Premium, private-link-only ACR</b> - the cluster has no public egress to a registry</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Security model - defence in depth, one IP list</h2>
+  <table>
+    <tr><th>Layer</th><th>Control</th></tr>
+    <tr><td>Network (ops)</td><td>One explicit list (<code>ops_allowed_cidrs</code>, the corporate egress) gates <b>four</b> things: WAF allow-list, Conditional Access trusted location, both storage firewalls, and the API server’s authorized ranges - one variable, cannot drift apart</td></tr>
+    <tr><td>Ingress</td><td>AGC terminates TLS (:443, cert from Key Vault); WAF in Prevention mode + Default Rule Set; AGC→pod (and assistant→api in-cluster) plaintext inside the VNet, pods accept ingress only from AGC (NetworkPolicies)</td></tr>
+    <tr><td>Identity</td><td>Entra-only everywhere: no storage keys, no SAS keys, no DB passwords, no local AKS accounts; Conditional Access blocks the ops group outside trusted ranges</td></tr>
+    <tr><td>Workload blast radius</td><td>Least privilege for each workload: every identity is scoped to exactly the queues, containers and services it needs - extractor cannot write <code>raw</code>; API is read-only on storage and can only enqueue reprocess; assistant can only call the OAI model and read API tools; router cannot read <code>extracted</code> output</td></tr>
+    <tr><td>Data protection</td><td><code>raw</code> is WORM-locked (irreversible); Defender for Storage (malware scan), Containers and Key Vault; PostgreSQL zone-redundant High Availability (HA), 21-day Point-In-Time Recovery backups, Entra-only auth</td></tr>
+  </table>
+</section>
+
+<section class="slide">
+  <h2>Operator experience</h2>
+  <ul>
+    <li><b>File list</b> with RECEIVED / LOADED / FAILED(+reason), filterable by partner and status</li>
+    <li><b>Reprocess</b> any file, any time - staging-table merge keyed by sha256 + file_id makes repeats safe</li>
+    <li><b>Download original</b> - UI authorises, short-lived single-blob SAS, browser fetches directly from storage; the API never proxies bytes (no pod timeouts, no double transfer)</li>
+    <li><b>AI assistant</b> - embedded chat panel answering “which partners failed today?” via read-only, RBAC-scoped API tools. No free-form SQL; prompts audited in app code</li>
+    <li><b>Direct storage read</b> also available to the ops group (reader role) from allow-listed egress for break-glass inspection - read-only, and <code>raw</code> is immutable regardless</li>
+  </ul>
+  <p class="sub">Trade-off made consciously: operator network access is the explicit IP allow-list, not a second VPN tunnel. Path back to private-only is in “With more time”.</p>
+</section>
+
+<section class="slide">
+  <h2>Application services - how each is built</h2>
+  <p class="sub">Design described here; deployment wiring is in <code>infra/k8s</code>. Common pattern: config via env, secrets only from Key Vault, Azure access via Workload Identity tokens, <code>/healthz</code> + <code>/readyz</code> probes, stateless pods.</p>
+  <table>
+    <tr><th>Service</th><th>Implementation</th></tr>
+    <tr><td><b>ops-web</b> (frontend)</td><td>React/TS SPA on a minimal static server; Entra/MSAL sign-in; same-origin calls through the Gateway (<code>/api</code>, <code>/assistant</code>); no Azure identity in the pod</td></tr>
+    <tr><td><b>ops-api</b> (backend)</td><td>JWT-validating REST service; list/get files, reprocess (enqueue only), SAS minting for downloads; read-only storage, its sole write is the `reprocess` queue</td></tr>
+    <tr><td><b>assistant</b></td><td>Chat backend; OpenAI via token; answers only via read-only API tools (status by partner, failures, missing deliveries); no DB or storage access</td></tr>
+    <tr><td><b>ingest-router</b></td><td>Consumes <code>file-received</code>/<code>reprocess</code>; creates RECEIVED record, sha256 dedupe, copies landing → <code>raw</code>, purges landing, routes by type</td></tr>
+    <tr><td><b>unzip-worker</b></td><td>Safe extraction (count/size/ratio/traversal limits) into <code>extracted</code>; children tracked per parent and re-enqueued</td></tr>
+    <tr><td><b>register-parser</b></td><td>CSV/XLSX validate → map → staging-table idempotent merge → LOADED, or FAILED with the specific validation reason</td></tr>
+    <tr><td><b>pdf-extractor</b></td><td>Document Intelligence figures + per-field confidence into <code>pdf_figures</code>; low confidence fails the file instead of storing guesses</td></tr>
+    <tr><td><b>collector</b></td><td>Nightly CronJob; per-partner due-check from the partners table; vendor SFTP/API with Key Vault credentials via NAT egress</td></tr>
+    <tr><td><b>failure-handler</b></td><td>Single replica; peeks DLQs, resolves file, writes FAILED + reason once, leaves messages for explicit reprocess</td></tr>
+  </table>
+  <p>Data model: <code>ops.files</code> (status, hash, parent, reason) · <code>ops.file_events</code> (audit) · <code>ops.partners</code> · <code>registers.*</code> · <code>pdf_figures</code> (value + confidence).</p>
+</section>
+
+<section class="slide">
+  <h2>Network topology on Azure (production)</h2>
+  <img class="diagram" src="meridian_network.v1.svg" alt="Meridian production network topology">
+  <p class="sub">Full-size version: <code>docs/meridian_network.v1.svg</code> - subnets, private endpoints, DNS zones, ports/protocols and the ops paths.</p>
+</section>
+
+<section class="slide">
+  <h2>How it deploys</h2>
+  <img class="diagram" src="../cicd/meridian-pipeline.svg" alt="Azure Pipelines deployment flow">
+  <ul>
+    <li><b>PR:</b> validate only - fmt, `terraform validate`, mocked `terraform test`, manifest parse. No credentials.</li>
+    <li><b>Main:</b> plan (secure tfvars) → <b>approval</b> → apply that exact plan → <b>approval</b> → render manifests from outputs → server dry-run → apply → rollout checks.</li>
+    <li>Kubernetes deploys run on a <b>self-hosted agent inside the VNet</b> - hosted agents can’t reach the private API server.</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Key design decisions - and what we rejected</h2>
+  <table>
+    <tr><th>Decision</th><th>Alternative rejected</th><th>Why</th></tr>
+    <tr><td>Single IP list for storage account with containers for isolation</td><td>Network-isolated storage account per partner</td><td>Reduces operational complexity and costs and improves scalability - minimal accounts to manage; dedicated containers and credentials provide isolation, unless a compliance requirement demands per-partner accounts</td></tr>
+    <tr><td>Container per partner</td><td>Shared container + folders/ACLs</td><td>Isolation becomes structural, not “every ACL correct forever”; fully Terraform-managed</td></tr>
+    <tr><td>Two storage accounts</td><td>One account for everything</td><td>SFTP/HNS disables versioning + WORM - originals can’t live where partners write</td></tr>
+    <tr><td>Queue-first processing (Event Grid → Service Bus → KEDA)</td><td>Cron/polling processing workers</td><td>Work scales with arrivals, dedupe on the ingress queue, DLQ instead of silent loss. The collector CronJob stays - only for scheduled pulls, which have no inbound event</td></tr>
+    <tr><td>IP allow-list operator access</td><td>P2S VPN gateway | private-only storage</td><td>Corporate VPN is egress-only; explicit list costs no always-on gateway. Private-only returns via case-1 routing (later)</td></tr>
+    <tr><td>SAS-direct downloads</td><td>API proxies file bytes</td><td>Halves transfer, removes ingress timeouts; the API identity is the authorisation point</td></tr>
+    <tr><td>Plain manifests</td><td>Helm / Kustomize</td><td>Single environment: Helm’s templating cost buys nothing yet; switch triggers are multi-env or release cadence</td></tr>
+    <tr><td>Frontend TLS termination, HTTP to pods</td><td>TLS passthrough to pods | BackendTLSPolicy now</td><td>Passthrough blinds the WAF; re-encryption needs a cert platform - staged as a later hardening step</td></tr>
+  </table>
+</section>
+
+<section class="slide">
+  <h2>Costs, risks, and the honest edges</h2>
+  <div class="cols">
+    <div class="card"><h3>Standing cost drivers</h3>
+      <ul><li>AKS Standard + minimum nodes (3 system + 3 worker)</li>
+      <li>ACR Premium, Service Bus Premium</li>
+      <li>PostgreSQL GP with HA standby</li>
+      <li>Defender Standard plans</li></ul>
+      <p class="sub">Workers scale to zero; everything else is the price of zonal, private, key-less defaults.</p></div>
+    <div class="card"><h3>Risks we accepted</h3>
+      <ul>
+        <li><span class="warn">raw lock is irreversible</span> - first apply deliberately unlocks, then locks</li>
+        <li>IP allow-list instead of a VPN tunnel: the listed egress authenticates a shared NAT location, not a person - reachability rests on the firewall list staying tight, with Entra RBAC/SAS as the identity gate</li>
+        <li>Allow-listed egress IPs must stay stable/correct, or ops access breaks (fail-closed)</li>
+      </ul></div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>With more time</h2>
+  <ul>
+    <li>Clean up of code, refactoring to make code maintainable and scalable</li>
+    <li>Add custom skills for agents</li>
+    <li>Implement more tests</li>
+    <li>Disaster Recover &amp;&amp; High Availability</li>
+    <li>Implement helm charts for multiple envs</li>
+    <li>Operator connectivity without the IP allow-list: either implement a point-to-site VPN gateway, or route the existing corporate VPN into the VNet (with Azure DNS for clients). Either way, both storage accounts can return to <code>public_network_access = "Disabled"</code> and the cluster can drop its public FQDN (<code>private_cluster_public_fqdn_enabled = false</code>, no authorized IP ranges) with the IP allow-list removed, restoring the private-only posture everywhere.</li>
+    <li>Implement TLS reencryption between the Gateway and the pods. For even more security, implement mTLS.</li>
+  </ul>
+  <p><b>Thank you - questions?</b></p>
+  <p class="sub">Repo map: <code>infra/terraform</code> (validated by the test suite in <code>infra/terraform/tests</code>), <code>infra/k8s</code>, <code>cicd/azure-pipelines.yml</code>, diagrams in <code>docs/</code> and <code>cicd/</code>.</p>
+</section>
+
+</main>
+<div class="nav">
+  <button id="prev">← Prev</button>
+  <span id="counter"></span>
+  <button id="next">Next →</button>
+</div>
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  let i = 0;
+  const bar = document.getElementById('bar'), counter = document.getElementById('counter');
+  function show(n){
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s,k)=>s.classList.toggle('active', k===i));
+    counter.textContent = (i+1) + ' / ' + slides.length;
+    bar.style.width = ((i+1)/slides.length*100) + '%';
+    window.scrollTo(0,0);
+  }
+  document.getElementById('prev').onclick = ()=>show(i-1);
+  document.getElementById('next').onclick = ()=>show(i+1);
+  addEventListener('keydown', e=>{
+    if(e.key==='ArrowRight'||e.key===' ') show(i+1);
+    if(e.key==='ArrowLeft') show(i-1);
+  });
+  show(0);
+</script>
+</body>
+</html>

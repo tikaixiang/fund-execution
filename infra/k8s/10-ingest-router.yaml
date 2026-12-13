@@ -1,0 +1,130 @@
+# Ingest router: the pipeline's front door after Event Grid.
+#
+# Consumes file-received (+ reprocess), creates the file record (RECEIVED) in
+# PostgreSQL with sha256 dedupe, copies the original landing-<slug> -> raw/
+# (WORM), purges the landing copy, and routes by file type: registers to
+# `parse`, ZIPs to `unzip`. Always on: a ScaledObject with minReplicaCount 1
+# keeps one replica warm so a burst starts copying immediately rather than
+# after a cold scale-from-zero.
+#
+# Identity: router (Storage Blob Data Contributor on landing + raw,
+# Service Bus receive on file-received/reprocess, send on unzip).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingest-router
+  namespace: ingest
+  labels:
+    app.kubernetes.io/name: ingest-router
+    app.kubernetes.io/part-of: meridian
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ingest-router
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ingest-router
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: router
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: router
+          # image: <acr_login_server>/ingest-router:<tag>  (terraform output acr_login_server)
+          image: REPLACE_ACR_LOGIN_SERVER/ingest-router:1.0.0
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: meridian-config
+          env:
+            - name: COMPONENT
+              value: router
+            - name: POSTGRES_USER
+              value: router
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: kv-secrets
+              mountPath: /mnt/secrets/kv
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: kv-secrets
+          csi:
+            driver: secrets-store.csi.azure.com
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: meridian-secrets
+        - name: tmp
+          emptyDir: {}
+---
+# KEDA: scale the router with file-received + reprocess depth, never to zero.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: ingest-router
+  namespace: ingest
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ingest-router
+  minReplicaCount: 1
+  maxReplicaCount: 3
+  pollingInterval: 15
+  cooldownPeriod: 120
+  triggers:
+    - type: azure-servicebus
+      metadata:
+        namespaceFromEnv: SERVICEBUS_HOST
+        queueName: file-received
+        messageCount: "5"
+      authenticationRef:
+        name: keda-azure-workload-identity
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: keda-azure-workload-identity
+  namespace: ingest
+spec:
+  # Identity-based trigger auth (no connection string exists: the namespace
+  # has local auth disabled). If your KEDA version requires a connection
+  # string for the Service Bus scaler, that is a known mismatch to resolve
+  # with an external scaler - do NOT re-enable SAS keys to work around it.
+  podIdentity:
+    provider: azure-workload
+    identityId: "REPLACE_ME"   # output: workload_identity_client_ids.router

@@ -1,0 +1,93 @@
+# Failure & status handler - the architecture diagram's failure path:
+# retries -> DLQ -> FAILED with reason.
+#
+# Every queue dead-letters instead of retrying forever (messaging.tf). This
+# component peeks each DLQ on an interval, resolves the message to its file
+# record, marks the file FAILED with the dead-letter reason, and leaves the
+# message in place for operator inspection (reprocess is an ops action via
+# the UI, never an automatic replay of poison messages).
+#
+# Status ownership is deliberately split by stage: the router writes
+# RECEIVED, each worker writes LOADED on success, and this handler owns the
+# FAILED transition. That keeps the handler single-replica and simple - it
+# never races the workers for files still in flight.
+#
+# Identity: extractor (queue receive grants include DLQ peek on its queues;
+# DB write for status). Runs as a single replica: one scanner is enough and
+# avoids duplicate status writes racing each other.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: failure-handler
+  namespace: ingest
+  labels:
+    app.kubernetes.io/name: failure-handler
+    app.kubernetes.io/part-of: meridian
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: failure-handler
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: failure-handler
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: extractor
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: failure-handler
+          # image: <acr_login_server>/failure-handler:<tag>
+          image: REPLACE_ACR_LOGIN_SERVER/failure-handler:1.0.0
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: meridian-config
+          env:
+            - name: COMPONENT
+              value: failure-handler
+            - name: POSTGRES_USER
+              value: extractor
+            - name: DLQ_POLL_INTERVAL_SECONDS
+              value: "60"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

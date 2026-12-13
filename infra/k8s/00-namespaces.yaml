@@ -1,0 +1,26 @@
+# Namespaces for the two workload groups.
+#
+# ingest - pipeline workers (router, unzip, parser, PDF extractor, collector).
+# ops    - operator-facing services (web UI, API, AI assistant).
+#
+# The split is a security boundary, not tidiness: NetworkPolicies deny
+# cross-namespace traffic by default (40-networkpolicies.yaml), and the
+# workload identities federate to subjects inside exactly one namespace each
+# (see local.workload_identities in infra/terraform/locals.tf). A pod in
+# `ops` cannot be repointed at the `ingest/router` identity without changing
+# Terraform.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ingest
+  labels:
+    app.kubernetes.io/part-of: meridian
+    meridian.io/zone: ingest
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ops
+  labels:
+    app.kubernetes.io/part-of: meridian
+    meridian.io/zone: ops

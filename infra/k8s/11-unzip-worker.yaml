@@ -1,0 +1,119 @@
+# Unzip worker: safe extraction of ZIP registers/statements.
+#
+# Consumes `unzip`, extracts children into extracted/ with zip-bomb limits
+# (entry count, uncompressed size, path traversal - enforced in application
+# code), tracks each child PDF as its own file record linked to the parent,
+# and enqueues children: PDFs -> pdf-extract, inner registers -> parse.
+# Scales from zero on queue depth.
+#
+# Identity: extractor (read raw/, write extracted/, SB receive unzip,
+# send parse + pdf-extract).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: unzip-worker
+  namespace: ingest
+  labels:
+    app.kubernetes.io/name: unzip-worker
+    app.kubernetes.io/part-of: meridian
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: unzip-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: unzip-worker
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: extractor
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: unzip-worker
+          # image: <acr_login_server>/unzip-worker:<tag>
+          image: REPLACE_ACR_LOGIN_SERVER/unzip-worker:1.0.0
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: meridian-config
+          env:
+            - name: COMPONENT
+              value: unzip-worker
+            - name: POSTGRES_USER
+              value: extractor
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 4Gi
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: unzip-worker
+  namespace: ingest
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: unzip-worker
+  minReplicaCount: 0
+  maxReplicaCount: 6
+  pollingInterval: 15
+  cooldownPeriod: 180
+  triggers:
+    - type: azure-servicebus
+      metadata:
+        namespaceFromEnv: SERVICEBUS_HOST
+        queueName: unzip
+        messageCount: "5"
+      authenticationRef:
+        name: keda-azure-workload-identity-extractor
+---
+# Extractor-scaled deployments authenticate to Service Bus as the extractor
+# identity (separate from the router's TriggerAuthentication in
+# 10-ingest-router.yaml, because identityId is per-component).
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: keda-azure-workload-identity-extractor
+  namespace: ingest
+spec:
+  podIdentity:
+    provider: azure-workload
+    identityId: "REPLACE_ME"   # output: workload_identity_client_ids.extractor

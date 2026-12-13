@@ -1,0 +1,91 @@
+# Collector: scheduled pull from vendor SFTP servers / APIs.
+#
+# Runs as the router identity: downloads each due partner file through the
+# NAT gateway egress IP (pip-meridian-nat - the address partners allow-list),
+# writes it into that partner's landing-<slug> container, and lets the normal
+# BlobCreated -> file-received path take over. Per-partner schedules and hosts
+# come from PostgreSQL (partners table, populated from Terraform's `partners`
+# variable); the vendor credential is mounted from Key Vault, never baked in.
+#
+# The schedule below is a single nightly sweep (02:00 Asia/Singapore, matching
+# the southeastasia region default - change timeZone/schedule to your
+# partners' timezone): the application decides per partner whether a
+# collection is due. Split into one CronJob per distinct partner cadence only
+# if a partner genuinely needs a different time of day.
+#
+# Identity: router (write landing, read KV secrets).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: collector
+  namespace: ingest
+  labels:
+    app.kubernetes.io/name: collector
+    app.kubernetes.io/part-of: meridian
+spec:
+  schedule: "0 2 * * *"
+  timeZone: "Asia/Singapore"
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: collector
+            azure.workload.identity/use: "true"
+        spec:
+          restartPolicy: Never
+          serviceAccountName: router
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: collector
+              # image: <acr_login_server>/collector:<tag>
+              image: REPLACE_ACR_LOGIN_SERVER/collector:1.0.0
+              imagePullPolicy: IfNotPresent
+              envFrom:
+                - configMapRef:
+                    name: meridian-config
+              env:
+                - name: COMPONENT
+                  value: collector
+                - name: POSTGRES_USER
+                  value: router
+                - name: PULL_SECRETS_DIR
+                  value: /mnt/secrets/kv
+              resources:
+                requests:
+                  cpu: 250m
+                  memory: 512Mi
+                limits:
+                  cpu: "1"
+                  memory: 1Gi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: kv-secrets
+                  mountPath: /mnt/secrets/kv
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: kv-secrets
+              csi:
+                driver: secrets-store.csi.azure.com
+                readOnly: true
+                volumeAttributes:
+                  secretProviderClass: meridian-secrets
+            - name: tmp
+              emptyDir:
+                sizeLimit: 4Gi

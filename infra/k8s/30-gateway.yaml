@@ -1,0 +1,119 @@
+# Ingress via Application Gateway for Containers (Gateway API).
+#
+# The Gateway binds to the AGC frontend provisioned in ingress.tf
+# (alb-meridian-ops). The WAF policy is attached at the ALB level in
+# Terraform and blocks every RemoteAddr outside var.ops_allowed_cidrs before
+# traffic reaches any route here - the IP allow-list does not need (and must
+# not) be duplicated in manifests.
+#
+# TLS terminates at this frontend: the HTTPS listener presents the ops-tls
+# Secret (synced from Key Vault by 03-secretproviderclasses.yaml; cert/key
+# secret names come from Terraform's ops_tls_*_secret_name variables, the
+# hostname from var.ops_hostname whose DNS zone + CNAME Terraform manages).
+# There is deliberately no HTTP listener - plaintext access to the UI is not
+# offered. Apply 03- before this file so ops-tls exists when the Gateway
+# programs; until the certificate is synced the Gateway reports not
+# programmed and serves nothing, which is the safe failure mode.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: ops
+  namespace: ops
+  labels:
+    app.kubernetes.io/part-of: meridian
+  annotations:
+    # BYO binding: Terraform owns the AGC + frontend; this annotation tells
+    # the ALB controller to program routes onto that existing frontend
+    # (spec.addresses below) instead of creating its own. Without it the
+    # Gateway is accepted but never programmed onto our frontend.
+    alb.networking.azure.io/alb-id: "REPLACE_ME"   # output: alb_resource_id
+spec:
+  gatewayClassName: azure-alb-external
+  addresses:
+    - type: alb.networking.azure.io/alb-frontend
+      value: ops   # azurerm_application_load_balancer_frontend.ops name in ingress.tf
+  listeners:
+    - name: https
+      port: 443
+      protocol: HTTPS
+      hostname: "REPLACE_ME"   # output: ops_hostname (var.ops_hostname)
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: ops-tls
+            kind: Secret
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+# Static UI at the root; SPA fallback routing is the web server's job.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ops-web
+  namespace: ops
+spec:
+  parentRefs:
+    - name: ops
+  hostnames:
+    - "REPLACE_ME"   # output: ops_hostname
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: ops-web
+          port: 8080
+---
+# API under /api so the SPA stays same-origin (no CORS, no baked-in URL).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ops-api
+  namespace: ops
+spec:
+  parentRefs:
+    - name: ops
+  hostnames:
+    - "REPLACE_ME"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /
+      backendRefs:
+        - name: ops-api
+          port: 8080
+---
+# Assistant chat endpoint, called by the embedded panel in the SPA.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: assistant
+  namespace: ops
+spec:
+  parentRefs:
+    - name: ops
+  hostnames:
+    - "REPLACE_ME"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /assistant
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /
+      backendRefs:
+        - name: assistant
+          port: 8080

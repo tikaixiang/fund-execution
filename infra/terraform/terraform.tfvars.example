@@ -1,0 +1,92 @@
+# Copy to terraform.tfvars and fill in real values.
+# *.tfvars is gitignored; this example is not.
+
+location = "southeastasia"
+
+# `prod` is the only environment deployed. A first apply of a new subscription is
+# better done with -var 'environment=dev' so the `raw` immutability policy is
+# created unlocked; re-apply with this file to lock it.
+environment = "prod"
+
+# Public egress ranges of the operations team (the corporate VPN egress). The
+# same list gates the ops UI at the WAF, is the Entra trusted location
+# Conditional Access excludes, and is the storage firewall ip_rules on both
+# storage accounts - so it must be the real office/VPN egress ranges,
+# never 0.0.0.0/0.
+ops_allowed_cidrs = ["203.84.201.032"]
+
+# Custom hostname for the ops UI (TLS terminates at the AGC frontend). When
+# set, Terraform creates the parent DNS zone + a CNAME to the frontend, and
+# the Gateway serves HTTPS presenting the ops-tls Secret - upload the PEM
+# certificate chain and key to Key Vault under these two secret names first.
+# ops_hostname                    = "ops.example.com"
+# ops_tls_certificate_secret_name = "ops-tls-cert"
+# ops_tls_key_secret_name         = "ops-tls-key"
+
+# Object ID of the Entra group that holds the operations team. Members get
+# read-only access to `raw`, `extracted` and the landing account; the network
+# condition is the storage firewall allow-list above. Also scopes the Conditional
+# Access policy - leave unset and it applies to every user in the tenant.
+# ops_group_object_id = "00000000-0000-0000-0000-000000000000"
+
+# Entra group that becomes the PostgreSQL administrator. Password auth is
+# disabled, so without this nobody can log in to the server. Set it before
+# the first apply.
+# postgres_admin_group = {
+#   object_id    = "00000000-0000-0000-0000-000000000000"
+#   display_name = "meridian-db-admins"
+# }
+
+# Network ranges. Defaults are in the 10.20.0.0/16 space; change them if they
+# clash with an existing VNet or on-premises range.
+# vnet_address_space               = ["10.20.0.0/16"]
+# aks_subnet_prefixes              = ["10.20.0.0/20"]
+# private_endpoint_subnet_prefixes = ["10.20.16.0/24"]
+# agc_subnet_prefixes              = ["10.20.18.0/24"]
+# postgres_subnet_prefixes         = ["10.20.19.0/24"]
+
+# Compute. The defaults are a starting point, not a sizing exercise: the worker
+# pool runs the register parsers and the PDF extractor, which is what needs
+# measuring against real files.
+# aks_system_node_vm_size = "Standard_D4s_v5"
+# aks_worker_node_vm_size = "Standard_D8s_v5"
+# aks_service_cidr       = "10.30.0.0/16"
+# aks_dns_service_ip     = "10.30.0.10"
+
+# One entry per external partner, keyed by slug (lowercase letters and digits
+# only, 3-55 chars). The slug becomes the SFTP user name and the
+# `landing-<slug>` container.
+partners = {
+  # Push: partner uploads to us over SFTP. Needs a key and at least one IP;
+  # those IPs are the only entries in the landing firewall.
+  # northwind = {
+  #   delivery       = "push"
+  #   allowed_ips    = ["198.51.100.20"]
+  #   ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... partner@northwind"
+  # }
+  #
+  # Pull: we collect on a schedule over the NAT egress IP, which the partner
+  # allow-lists. Protocol is sftp or api (never plain ftp); schedule is cron.
+  # acmecustody = {
+  #   delivery = "pull"
+  #   pull = {
+  #     protocol = "sftp"
+  #     host     = "sftp.acmecustody.example"
+  #     schedule = "0 6 * * *"
+  #   }
+  # }
+}
+
+# Retention for the immutable `raw` container, in days. Required. 2555 = 7 years.
+raw_retention_days = 2555
+
+# Assistant model. Availability and quota are per region/subscription.
+# openai_model_name     = "gpt-4o"
+# openai_model_version  = "2024-11-20"
+# openai_model_capacity = 30
+
+# The data account's public endpoint is firewalled to ops_allowed_cidrs by
+# default. Set this to "Disabled" only when a future case-1 connection
+# (corporate VPN routed into the VNet, see README 'With more time') makes
+# the public endpoint unnecessary.
+# data_public_network_access = "Disabled"

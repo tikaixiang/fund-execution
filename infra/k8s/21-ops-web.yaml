@@ -1,0 +1,100 @@
+# Ops web UI: the static SPA (file list, status, FAILED reasons, reprocess,
+# download buttons, embedded AI chat panel) served on the AGC frontend.
+#
+# The SPA calls the API same-origin (/api/*) through the Gateway routes in
+# 30-gateway.yaml, so no CORS or per-environment API URL is baked into the
+# build. Downloads: the API returns a SAS URL and the browser navigates to
+# storage directly - this pod never sees file bytes.
+#
+# Identity: none. This pod holds no workload identity and no token is
+# automounted; a compromised UI shell gains nothing but the static bundle.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ops-web
+  namespace: ops
+  labels:
+    app.kubernetes.io/name: ops-web
+    app.kubernetes.io/part-of: meridian
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ops-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ops-web
+        # Deliberately NO azure.workload.identity/use label: no WI injection.
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ops-web
+          # image: <acr_login_server>/ops-web:<tag>  (static bundle on a minimal server)
+          image: REPLACE_ACR_LOGIN_SERVER/ops-web:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ops-web
+  namespace: ops
+  labels:
+    app.kubernetes.io/name: ops-web
+    app.kubernetes.io/part-of: meridian
+spec:
+  selector:
+    app.kubernetes.io/name: ops-web
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ops-web
+  namespace: ops
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ops-web
