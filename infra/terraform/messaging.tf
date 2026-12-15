@@ -22,6 +22,16 @@ resource "azurerm_eventgrid_system_topic" "landing" {
 # Event Grid authenticates to Service Bus as the system topic's identity. The
 # grant lives here, next to the subscription that needs it, because the
 # subscription create fails without it.
+# Dead-letter write grant for the same topic identity, on the deadletter
+# container only (storage_data.tf). Without it the subscription create
+# fails; with it, exhausted events are preserved as blobs for inspection
+# and manual replay instead of being dropped after the retry TTL.
+resource "azurerm_role_assignment" "eventgrid_deadletter_writer" {
+  scope                = azurerm_storage_container.deadletter.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = azurerm_eventgrid_system_topic.landing.identity[0].principal_id
+}
+
 resource "azurerm_role_assignment" "eventgrid_servicebus_sender" {
   scope                = azurerm_servicebus_namespace.main.id
   role_definition_name = "Azure Service Bus Data Sender"
@@ -45,7 +55,22 @@ resource "azurerm_eventgrid_system_topic_event_subscription" "blob_created" {
     type = "SystemAssigned"
   }
 
-  depends_on = [azurerm_role_assignment.eventgrid_servicebus_sender]
+  # Events that exhaust the retry policy (30 attempts / 1440 minutes) are
+  # written to the deadletter container rather than dropped - the ingestion
+  # edge's equivalent of the per-queue Service Bus DLQs below.
+  storage_blob_dead_letter_destination {
+    storage_account_id          = azurerm_storage_account.data.id
+    storage_blob_container_name = azurerm_storage_container.deadletter.name
+  }
+
+  dead_letter_identity {
+    type = "SystemAssigned"
+  }
+
+  depends_on = [
+    azurerm_role_assignment.eventgrid_servicebus_sender,
+    azurerm_role_assignment.eventgrid_deadletter_writer,
+  ]
 
   retry_policy {
     event_time_to_live            = 1440

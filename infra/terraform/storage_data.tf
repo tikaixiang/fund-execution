@@ -89,6 +89,18 @@ resource "azurerm_storage_container" "extracted" {
   depends_on = [azurerm_private_endpoint.this]
 }
 
+# Event Grid dead-letter destination (see messaging.tf): undeliverable
+# BlobCreated events land here as blobs instead of vanishing after the
+# subscription's retry TTL. Written only by the Event Grid system topic's
+# managed identity; no workload identity is granted on it.
+resource "azurerm_storage_container" "deadletter" {
+  name                  = "deadletter"
+  storage_account_id    = azurerm_storage_account.data.id
+  container_access_type = "private"
+
+  depends_on = [azurerm_private_endpoint.this]
+}
+
 resource "azurerm_storage_container" "archive" {
   name                  = "archive"
   storage_account_id    = azurerm_storage_account.data.id
