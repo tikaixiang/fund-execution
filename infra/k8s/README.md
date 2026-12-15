@@ -92,13 +92,15 @@ mirrored into the `partners` table the collector and router read.
    the DB is unreachable.
 3. **TLS / custom hostname.** `30-gateway.yaml` terminates TLS at the AGC
    frontend (HTTPS :443) with the `ops-tls` Secret synced from Key Vault by
-   `03-secretproviderclasses.yaml`. To enable: set Terraform
-   `ops_hostname` plus `ops_tls_certificate_secret_name` /
-   `ops_tls_key_secret_name`, upload the PEM certificate chain and key as
-   those two Key Vault secrets, and apply `03-` before `30-` (Terraform
-   manages the parent DNS zone + CNAME to the frontend). Until the Secret
-   syncs, the Gateway reports not programmed and serves nothing - the safe
-   failure mode; there is deliberately no HTTP listener.
+   the CSI driver (`03-secretproviderclasses.yaml`). The certificate is
+   issued outside this stack (e.g. DigiCert or an internal PKI) and uploaded
+   by operations as PEM secrets; set Terraform `ops_hostname` plus
+   `ops_tls_certificate_secret_name` / `ops_tls_key_secret_name` to name
+   them. The `ops-api` Deployment mounts the class (20- sorts before 30-),
+   which triggers the sync; Terraform manages the parent DNS zone + CNAME
+   to the frontend. Until the Secret syncs, the Gateway reports not
+   programmed and serves nothing - the safe failure mode; there is
+   deliberately no HTTP listener.
 4. **AGC namespace label.** `40-networkpolicies.yaml` allows ingress from
    namespace `azure-alb-system`; if your AGC controller install
    namespaces pods differently, update the two `allow-from-agc` policies or

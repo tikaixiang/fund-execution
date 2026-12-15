@@ -44,14 +44,14 @@ kubectl apply -f ../k8s/
 | Queue-first processing: Event Grid `BlobCreated` on `landing-*` to Service Bus, KEDA-scaled workers (router always-on, unzip/parse/PDF scale from zero) | Cron/polling processing workers (timers scanning the landing containers) | Work scales with arrivals instead of provisioned capacity, the ingress queue de-duplicates redelivered events, and failures dead-letter instead of being lost. The collector CronJob remains, but only for scheduled pulls from partner systems - there is no inbound event to react to there. |
 | Operator access via explicit IP allow-list (`ops_allowed_cidrs`) on storage firewalls, WAF, Conditional Access trusted location and AKS API authorized ranges | Point-to-site VPN gateway with private-only storage | The corporate VPN provides internet egress only (no route into the VNet), so the explicit list gives operator access without a second always-on gateway. Accepted trade-off: the IP condition identifies the shared corporate egress, not an individual tunnel session - Entra RBAC/SAS still gate every request. Path back to private-only is listed under "With more time". |
 | Downloads: API authorises and mints a short-lived single-blob user-delegation SAS; browser fetches directly from storage | API proxies file bytes through the pod | Halves the transfer, removes ingress timeouts on large statements, and keeps the read-only API identity as the authorisation point while bytes flow browser-to-storage. |
-| TLS terminates at the AGC frontend (HTTPS :443, certificate from Key Vault), plaintext HTTP to pods inside the VNet | TLS passthrough to pods, or `BackendTLSPolicy` re-encryption now | The WAF and path routing need decrypted traffic at the frontend; passthrough would blind both. Re-encrypting the last hop needs a certificate platform (cert-manager/internal CA) - staged as a hardening step rather than bundled into the first deployment. |
+| TLS terminates at the AGC frontend (HTTPS :443, certificate from Key Vault), plaintext HTTP to pods inside the VNet | TLS passthrough to pods, or `BackendTLSPolicy` re-encryption now | The WAF and path routing need decrypted traffic at the frontend; passthrough would blind both. Re-encrypting the last hop needs a certificate platform (cert-manager/internal CA) - staged as a hardening step rather than bundled into the first deployment. For the frontend certificate itself, cert-manager (automatic issuance/rotation via Let's Encrypt) would be the preference, but many companies issue certificates centrally (DigiCert/internal PKI via Key Vault), so the CSI-sync design matches that operating model. |
 
 **Assumptions:**
 - 12 partners (8 push, 4 pull) as listed in `terraform.tfvars`; files are CSV/XLSX registers and ZIPs of PDF statements.
 - One production environment in one region (`southeastasia` by default); no multi-env duplication.
 - The corporate VPN egress ranges in `ops_allowed_cidrs` are stable and complete - they are the operator network condition for the UI, storage and cluster API.
 - Application container images are built and published separately; the manifests in `infra/k8s/` reference them by ACR path with placeholder tags.
-- When a custom ops hostname is used, its PEM certificate and key are supplied by operations as Key Vault secrets (TLS terminates at the AGC frontend).
+- When a custom ops hostname is used, its TLS certificate is issued outside this stack (for example by DigiCert or an internal PKI) and uploaded by operations as PEM certificate/key secrets in Key Vault, named via `ops_tls_certificate_secret_name` / `ops_tls_key_secret_name`; renewal is an operational upload step, after which the CSI sync refreshes the `ops-tls` Secret (TLS terminates at the AGC frontend).
 
 ## Production on Azure
 
@@ -73,7 +73,7 @@ kubectl apply -f ../k8s/
 - Ops work from the corporate VPN egress ranges in `ops_allowed_cidrs` - one explicit IP list gates the WAF in front of the UI, the Entra trusted location in Conditional Access, both storage firewalls, and the AKS API server's `authorized_ip_ranges`.
 - The UI authorises a download and redirects the browser to a short-lived, single-blob user-delegation SAS, so the bytes go straight from Blob to the laptop - nothing is proxied through a pod.
 - Ops hold `Storage Blob Data Reader` on `raw`, `extracted` and the landing account; they cannot write, and `raw` is immutable.
-- TLS for the UI terminates at the AGC frontend (HTTPS :443, certificate synced from Key Vault) when `ops_hostname` is configured.
+- TLS for the UI terminates at the AGC frontend (HTTPS :443, certificate synced from Key Vault by the CSI driver) when `ops_hostname` is configured.
 - Operators can also run `kubectl` (kubelogin, Cluster User role) against the cluster's public FQDN from the corporate egress for debugging; in-VNet traffic still uses the private endpoint.
 
 ### File Pipeline

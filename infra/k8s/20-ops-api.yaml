@@ -78,9 +78,24 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            # Mount exists to trigger CSI sync of the ops-tls Secret for the
+            # Gateway listener (03-secretproviderclasses.yaml secretObjects
+            # only sync while a pod mounts the class). The api service account
+            # is the identity the ops class is bound to; ops-api pods are
+            # always running, so sync and rotation never lapse. The mounted
+            # cert/key files are not read by application code.
+            - name: kv-secrets
+              mountPath: /mnt/secrets/kv
+              readOnly: true
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: kv-secrets
+          csi:
+            driver: secrets-store.csi.azure.com
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: meridian-secrets
 ---
 apiVersion: v1
 kind: Service

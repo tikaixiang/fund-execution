@@ -162,7 +162,7 @@ variable "ops_hostname" {
 }
 
 variable "ops_tls_certificate_secret_name" {
-  description = "Name of the Key Vault secret holding the PEM certificate chain for ops_hostname (full chain, PEM). Synced into the cluster as the ops-tls Secret's tls.crt by the CSI driver (see infra/k8s/03-secretproviderclasses.yaml). Must be set together with ops_tls_key_secret_name."
+  description = "Name of the Key Vault secret holding the PEM certificate chain for ops_hostname (full chain, PEM), issued outside this stack and uploaded by operations. Synced into the cluster as the ops-tls Secret's tls.crt by the CSI driver (see infra/k8s/03-secretproviderclasses.yaml). Must be set together with ops_tls_key_secret_name."
   type        = string
   default     = null
 }

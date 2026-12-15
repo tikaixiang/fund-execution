@@ -123,7 +123,7 @@
   <table>
     <tr><th>Layer</th><th>Control</th></tr>
     <tr><td>Network (ops)</td><td>One explicit list (<code>ops_allowed_cidrs</code>, the corporate egress) gates <b>four</b> things: WAF allow-list, Conditional Access trusted location, both storage firewalls, and the API server’s authorized ranges - one variable, cannot drift apart</td></tr>
-    <tr><td>Ingress</td><td>AGC terminates TLS (:443, cert from Key Vault); WAF in Prevention mode + Default Rule Set; AGC→pod (and assistant→api in-cluster) plaintext inside the VNet, pods accept ingress only from AGC (NetworkPolicies)</td></tr>
+    <tr><td>Ingress</td><td>AGC terminates TLS (:443, cert from Key Vault via CSI sync); WAF in Prevention mode + Default Rule Set; AGC→pod (and assistant→api in-cluster) plaintext inside the VNet, pods accept ingress only from AGC (NetworkPolicies)</td></tr>
     <tr><td>Identity</td><td>Entra-only everywhere: no storage keys, no SAS keys, no DB passwords, no local AKS accounts; Conditional Access blocks the ops group outside trusted ranges</td></tr>
     <tr><td>Workload blast radius</td><td>Least privilege for each workload: every identity is scoped to exactly the queues, containers and services it needs - extractor cannot write <code>raw</code>; API is read-only on storage and can only enqueue reprocess; assistant can only call the OAI model and read API tools; router cannot read <code>extracted</code> output</td></tr>
     <tr><td>Data protection</td><td><code>raw</code> is WORM-locked (irreversible); Defender for Storage (malware scan), Containers and Key Vault; PostgreSQL zone-redundant High Availability (HA), 21-day Point-In-Time Recovery backups, Entra-only auth</td></tr>
@@ -187,7 +187,7 @@
     <tr><td>IP allow-list operator access</td><td>P2S VPN gateway | private-only storage</td><td>Corporate VPN is egress-only; explicit list costs no always-on gateway. Private-only returns via case-1 routing (later)</td></tr>
     <tr><td>SAS-direct downloads</td><td>API proxies file bytes</td><td>Halves transfer, removes ingress timeouts; the API identity is the authorisation point</td></tr>
     <tr><td>Plain manifests</td><td>Helm / Kustomize</td><td>Single environment: Helm’s templating cost buys nothing yet; switch triggers are multi-env or release cadence</td></tr>
-    <tr><td>Frontend TLS termination, HTTP to pods</td><td>TLS passthrough to pods | BackendTLSPolicy now</td><td>Passthrough blinds the WAF; re-encryption needs a cert platform - staged as a later hardening step</td></tr>
+    <tr><td>Frontend TLS termination, HTTP to pods</td><td>TLS passthrough to pods | BackendTLSPolicy now</td><td>Passthrough blinds the WAF; re-encryption needs a cert platform - staged as a later hardening step. cert-manager would be preferred for auto-rotation, but many companies centralise certificates (DigiCert/internal PKI via Key Vault), hence CSI sync</td></tr>
   </table>
 </section>
 

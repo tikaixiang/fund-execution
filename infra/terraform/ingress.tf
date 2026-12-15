@@ -15,9 +15,9 @@
 # resolves. TLS terminates at the frontend: when var.ops_hostname is set,
 # the DNS zone + CNAME below point the custom name at this frontend and the
 # Gateway's HTTPS listener (infra/k8s/30-gateway.yaml) presents the ops-tls
-# Secret synced from Key Vault. The certificate itself is an operational
-# input (uploaded PEM cert/key secrets named by var.ops_tls_*_secret_name);
-# this stack never generates one.
+# Secret synced from Key Vault by the CSI driver. The certificate itself is
+# issued outside this stack and uploaded as PEM cert/key secrets named by
+# var.ops_tls_*_secret_name.
 resource "azurerm_application_load_balancer" "ops" {
   name                = "alb-${var.workload}-ops"
   resource_group_name = azurerm_resource_group.main.name
