@@ -59,8 +59,8 @@ run "ingress_is_application_gateway_for_containers" {
     error_message = "The ALB controller identity, its three role assignments and its federated credential must exist, or Gateway API objects will never program the AGC."
   }
   assert {
-    condition     = azurerm_role_assignment.alb_controller_config_manager.role_definition_name == "AppGw for Containers Configuration Manager" && azurerm_federated_identity_credential.alb_controller.subject == "system:serviceaccount:azure-alb-system:alb-controller-sa"
-    error_message = "ALB controller must hold Configuration Manager on the AGC resource group and federate to the Helm chart's service account subject."
+    condition     = azurerm_role_assignment.alb_controller_config_manager.role_definition_name == "AppGw for Containers Configuration Manager" && azurerm_federated_identity_credential.alb_controller.name == "azure-alb-identity" && azurerm_federated_identity_credential.alb_controller.subject == "system:serviceaccount:azure-alb-system:alb-controller-sa"
+    error_message = "ALB controller must hold Configuration Manager on the AGC resource group and federate to the Helm chart's service account subject under the prescribed azure-alb-identity credential name."
   }
 }
 

@@ -106,8 +106,9 @@ output "document_intelligence_endpoint" {
   value       = azurerm_cognitive_account.docintel.endpoint
 }
 
-# Consumed by the one-time ALB controller Helm install (infra/k8s/README.md):
-# client_id and resource_id are its podIdentity values.
+# Consumed by the ALB controller Helm install (pipeline DeployK8s step and
+# infra/k8s/README.md): client_id is the albController.podIdentity.clientID
+# Helm value; resource_id is exported for operator reference.
 output "alb_controller_identity" {
   description = "Managed identity backing the AGC ALB controller (client_id + resource_id for Helm values)."
   value = {

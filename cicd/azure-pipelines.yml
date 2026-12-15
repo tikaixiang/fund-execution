@@ -26,6 +26,9 @@
 #   4. infra/terraform/backend.tf must use the `azurerm` backend block (the
 #      commented one) before the first pipeline run - remote state is what
 #      makes plan/apply from CI safe. The local backend is for throwaway runs.
+#   5. The DeployK8s agent needs `helm` installed (it installs/upgrades the
+#      ALB controller before applying manifests) with egress to
+#      mcr.microsoft.com for the chart, or a mirrored copy in ACR.
 #
 # Flow: PRs run Validate only (mocked terraform test + manifest dry-run, no
 # credentials). Pushes to main run Validate -> Plan -> [approval] Apply ->
@@ -62,6 +65,9 @@ variables:
   # the meridian-prod variable group.
   k8sDeployPool: "REPLACE_WITH_SELF_HOSTED_POOL_IN_VNET"
   terraformVersion: "1.17.3"
+  # Pinned deliberately: bump as a reviewed change (see ALB controller
+  # release notes for the latest + minimum Kubernetes version).
+  albControllerChartVersion: "1.13.1"
   tfDir: "$(Build.SourcesDirectory)/infra/terraform"
   k8sDir: "$(Build.SourcesDirectory)/infra/k8s"
 
@@ -387,7 +393,7 @@ stages:
                   displayName: "Render manifests from terraform outputs"
 
                 - task: AzureCLI@2
-                  displayName: "Get AKS credentials, dry-run, apply, rollout status"
+                  displayName: "Install ALB controller, apply manifests, verify Gateway programmed"
                   inputs:
                     azureSubscription: "$(azureServiceConnection)"
                     scriptType: bash
@@ -398,6 +404,24 @@ stages:
                         --resource-group "$(aksResourceGroup)" \
                         --name "$(aksClusterName)" \
                         --overwrite-existing
+                      # ALB controller first: it creates the Gateway API CRDs and the
+                      # azure-alb-external GatewayClass, without which 30-gateway.yaml
+                      # applies cleanly but is never programmed (and server dry-run
+                      # would fail on the missing CRDs). Identity/roles/federation are
+                      # Terraform's (ingress.tf); this release is idempotent, so every
+                      # run also performs the pinned-version upgrade path.
+                      ALB_CLIENT_ID="$(python3 -c "import json; print(json.load(open('$(Pipeline.Workspace)/tf-outputs/tf-outputs.json'))['alb_controller_identity']['value']['client_id'])")"
+                      if [ -z "$ALB_CLIENT_ID" ] || [ "$ALB_CLIENT_ID" = "None" ]; then
+                        echo "alb_controller_identity.client_id output is empty - cannot install the ALB controller." >&2
+                        exit 1
+                      fi
+                      helm upgrade --install alb-controller oci://mcr.microsoft.com/application-lb/charts/alb-controller \
+                        --namespace azure-alb-system --create-namespace \
+                        --version "$(albControllerChartVersion)" \
+                        --set albController.namespace=azure-alb-system \
+                        --set albController.podIdentity.clientID="$ALB_CLIENT_ID"
+                      kubectl rollout status deployment/alb-controller -n azure-alb-system --timeout=300s
+                      kubectl wait --for=condition=Accepted gatewayclass/azure-alb-external --timeout=180s
                       RENDERED="$(Build.ArtifactStagingDirectory)/k8s-rendered"
                       # Server dry-run catches CRD/schema errors before anything changes.
                       for f in "$RENDERED"/*.yaml; do
@@ -417,4 +441,12 @@ stages:
                       kubectl rollout status deployment/unzip-worker -n ingest --timeout=300s || true
                       kubectl rollout status deployment/register-parser -n ingest --timeout=300s || true
                       kubectl rollout status deployment/pdf-extractor -n ingest --timeout=300s || true
-                      echo "DeployK8s complete. Scaled-to-zero workers will start on first queue messages."
+                      # Green apply + rollout is not proof the UI serves: fail the
+                      # stage until the Gateway reports Programmed and every route
+                      # is Accepted, otherwise a missing/misbehaving ALB controller
+                      # ships as a silent green pipeline with a dark UI.
+                      kubectl wait --for=condition=Programmed gateway/ops -n ops --timeout=600s
+                      for route in ops-web ops-api assistant; do
+                        kubectl wait --for=condition=Accepted httproute/$route -n ops --timeout=180s
+                      done
+                      echo "DeployK8s complete. Gateway programmed; scaled-to-zero workers will start on first queue messages."

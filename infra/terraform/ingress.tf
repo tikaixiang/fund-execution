@@ -160,7 +160,9 @@ resource "azurerm_role_assignment" "alb_controller_network" {
 }
 
 resource "azurerm_federated_identity_credential" "alb_controller" {
-  name                      = "fc-alb-controller"
+  # The name is prescribed by Microsoft's ALB controller samples/docs
+  # ("azure-alb-identity"); the subject is the Helm chart's service account.
+  name                      = "azure-alb-identity"
   user_assigned_identity_id = azurerm_user_assigned_identity.alb_controller.id
   audience                  = ["api://AzureADTokenExchange"]
   issuer                    = azurerm_kubernetes_cluster.main.oidc_issuer_url

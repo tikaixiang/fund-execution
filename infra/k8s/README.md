@@ -20,6 +20,7 @@ kubectl apply -f ../../infra/k8s/15-failure-handler.yaml
 kubectl apply -f ../../infra/k8s/20-ops-api.yaml
 kubectl apply -f ../../infra/k8s/21-ops-web.yaml
 kubectl apply -f ../../infra/k8s/22-assistant.yaml
+# install the ALB controller first - see "ALB controller install" below
 kubectl apply -f ../../infra/k8s/30-gateway.yaml
 kubectl apply -f ../../infra/k8s/40-networkpolicies.yaml
 ```
@@ -79,6 +80,49 @@ mirrored into the `partners` table the collector and router read.
   deliberately does not (it needs no Azure identity).
 - `ops-web` has no service account binding at all and keeps
   `automountServiceAccountToken: false`, like every workload here.
+
+## ALB controller install (one-time, before `30-gateway.yaml`)
+
+The plain manifests do not install the ALB controller, and without it
+nothing creates the `azure-alb-external` GatewayClass or programs the
+Gateway - `kubectl apply` of `30-gateway.yaml` succeeds, but the Gateway
+never leaves the unprogrammed state and the ops UI never serves. Its
+managed identity, three role assignments, and federated credential
+(`azure-alb-identity` -> `azure-alb-system:alb-controller-sa`) are already
+in Terraform (`ingress.tf`); only the Helm release is missing. The CI
+pipeline's DeployK8s stage runs this same install (pinned chart version)
+before applying manifests, and waits for GatewayClass acceptance there.
+Manual install, with `/tmp/tf-outputs.json` from the apply block above:
+
+```bash
+ALB_CLIENT_ID="$(python3 -c "import json; print(json.load(open('/tmp/tf-outputs.json'))['alb_controller_identity']['value']['client_id'])")"
+helm upgrade --install alb-controller oci://mcr.microsoft.com/application-lb/charts/alb-controller \
+  --namespace azure-alb-system --create-namespace \
+  --version 1.13.1 \
+  --set albController.namespace=azure-alb-system \
+  --set albController.podIdentity.clientID="$ALB_CLIENT_ID"
+kubectl rollout status deployment/alb-controller -n azure-alb-system --timeout=300s
+kubectl wait --for=condition=Accepted gatewayclass/azure-alb-external --timeout=180s
+```
+
+The chart version is pinned deliberately (1.13.1 is the latest release at
+the time of writing; it needs Kubernetes 1.32+) - bump it as a reviewed
+change with the same command (`helm upgrade --install` is idempotent, so
+re-running the pipeline is also the upgrade path). The installing machine
+and the nodes need egress to `mcr.microsoft.com` for the chart and
+controller images, or mirror them into ACR first. If an AKS add-on install
+(`--enable-application-load-balancer`) is ever used instead, do not also
+run this Helm release - the add-on owns a controller with a different
+identity and namespace, and the Terraform grants here would not match it.
+
+After applying `30-gateway.yaml`, prove programming rather than assuming
+it - the pipeline fails the stage until this is true:
+
+```bash
+kubectl wait --for=condition=Programmed gateway/ops -n ops --timeout=600s
+kubectl get gatewayclass azure-alb-external
+kubectl get gateway ops -n ops
+```
 
 ## Caveats to resolve at first apply
 
