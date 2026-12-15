@@ -292,11 +292,18 @@ stages:
                         text = text.replace('"REPLACE_ME"', f'"{client_ids[key]}"', 1)
                     sa.write_text(text)
 
-                    # Key Vault CSI: vault name (both namespaces) + TLS cert/key secret names (ops class).
+                    # Key Vault CSI: vault name (both namespaces) + TLS cert/key secret names (ops class),
+                    # then the two clientID placeholders in document order - router (ingest) then api (ops).
+                    # They must be claimed here explicitly; no later pass may overwrite them.
                     sub_file(dst / "03-secretproviderclasses.yaml",
                              [('keyvaultName: "REPLACE_ME"', f'keyvaultName: "{key_vault}"'),
                               ('REPLACE_ME_CERT_SECRET', v("ops_tls_certificate_secret_name")),
                               ('REPLACE_ME_KEY_SECRET', v("ops_tls_key_secret_name"))])
+                    spc = dst / "03-secretproviderclasses.yaml"
+                    text = spc.read_text()
+                    for key in ("router", "api"):
+                        text = text.replace('"REPLACE_ME"', f'"{client_ids[key]}"', 1)
+                    spc.write_text(text)
 
                     # KEDA trigger identities: router (10) and extractor (11).
                     sub_file(dst / "10-ingest-router.yaml",
@@ -304,21 +311,60 @@ stages:
                     sub_file(dst / "11-unzip-worker.yaml",
                              [('"REPLACE_ME"', f'"{client_ids["extractor"]}"')])
 
-                    # BYO binding first (its placeholder must NOT fall through
-                    # to the hostname substitution below).
-                    sub_file(dst / "30-gateway.yaml",
-                             [('alb.networking.azure.io/alb-id: "REPLACE_ME"', f'alb.networking.azure.io/alb-id: "{v("alb_resource_id")}"')])
+                    # Collector destinations: regenerate the egress rules between
+                    # the BEGIN/END markers in allow-collector-internet from the
+                    # per-protocol pinned CIDR outputs (bare IPs already /32s).
+                    # A protocol with no pull partners gets no rule; no pull
+                    # partners at all fails the render instead of shipping an
+                    # empty egress list.
+                    sftp_cidrs = v("collector_sftp_destination_cidrs") or []
+                    api_cidrs = v("collector_api_destination_cidrs") or []
+                    def collector_rule(cidrs, port):
+                        items = "\n".join(f"        - ipBlock:\n            cidr: {c}" for c in cidrs)
+                        return f"    - to:\n{items}\n      ports:\n        - protocol: TCP\n          port: {port}"
+                    blocks = []
+                    if sftp_cidrs:
+                        blocks.append(collector_rule(sftp_cidrs, 22))
+                    if api_cidrs:
+                        blocks.append(collector_rule(api_cidrs, 443))
+                    if not blocks:
+                        raise SystemExit("collector_sftp_destination_cidrs / collector_api_destination_cidrs outputs are empty - no pull partners are configured, so allow-collector-internet cannot be rendered. Set partners.pull.destination_cidrs in terraform.tfvars.")
+                    np_path = dst / "40-networkpolicies.yaml"
+                    np_text = np_path.read_text()
+                    pattern = re.compile(r"(    # BEGIN RENDERED COLLECTOR DESTINATIONS\n).*?(    # END RENDERED COLLECTOR DESTINATIONS)", re.S)
+                    np_text, count = pattern.subn(lambda m: m.group(1) + "\n".join(blocks) + "\n" + m.group(2), np_text, count=1)
+                    if count != 1:
+                        raise SystemExit("Collector destination markers not found in 40-networkpolicies.yaml - cannot render allow-collector-internet.")
+                    np_path.write_text(np_text)
 
-                    # Images + gateway hostnames (custom hostname if configured,
-                    # else the AGC frontend FQDN) across all files.
+                    # Gateway: BYO binding, then hostnames (custom hostname if
+                    # configured, else the AGC frontend FQDN), scoped to this
+                    # file only - every remaining quoted placeholder here is
+                    # a hostname (the listener plus the three routes).
                     hostname = v("ops_hostname") or v("ops_ui_fqdn")
+                    if not hostname:
+                        raise SystemExit("ops_hostname / ops_ui_fqdn outputs are empty - the Gateway listener and routes cannot be rendered without a hostname.")
+                    sub_file(dst / "30-gateway.yaml",
+                             [('alb.networking.azure.io/alb-id: "REPLACE_ME"', f'alb.networking.azure.io/alb-id: "{v("alb_resource_id")}"'),
+                              ('"REPLACE_ME"', f'"{hostname}"')])
+
+                    # Images across all files. Deliberately no blanket
+                    # "REPLACE_ME" -> hostname pass: every placeholder is
+                    # claimed explicitly above, per file, so a new
+                    # placeholder fails the leftovers guard below instead
+                    # of silently becoming the hostname.
                     for path in dst.glob("*.yaml"):
                         text = path.read_text()
                         text = text.replace("REPLACE_ACR_LOGIN_SERVER", acr)
-                        text = text.replace('"REPLACE_ME"', f'"{hostname}"')
                         path.write_text(text)
 
-                    leftovers = [str(p) for p in dst.glob("*.yaml") if "REPLACE_ME" in p.read_text() or "REPLACE_ACR" in p.read_text()]
+                    # Guard on manifest content only (skip full-line
+                    # comments, e.g. the explanatory note in 01-configmap.yaml).
+                    leftovers = []
+                    for path in dst.glob("*.yaml"):
+                        body = "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("#"))
+                        if "REPLACE_ME" in body or "REPLACE_ACR" in body:
+                            leftovers.append(str(path))
                     if leftovers:
                         raise SystemExit(f"Unrendered placeholders remain: {leftovers}")
                     print(f"Rendered manifests to {dst}")

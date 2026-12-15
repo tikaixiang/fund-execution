@@ -48,7 +48,8 @@ boolean `public_network_access_enabled`.
 **Variables:** `location`, `ops_allowed_cidrs` (list, no `0.0.0.0/0`),
 `raw_retention_days` (>= 1), `partners` = map keyed `[a-z0-9]{3,55}` (the key becomes part of the container name `landing-<key>`) of
 `{ delivery = "push"|"pull", allowed_ips = list(string), ssh_public_key = optional(string),
-pull = optional({ protocol = "sftp"|"api", host, schedule = cron }) }`.
+pull = optional({ protocol = "sftp"|"api", host, schedule = cron,
+destination_cidrs = non-empty list of IP/CIDR, never /0 }) }` (pull destinations pin the collector egress NetworkPolicy).
 
 **Resource addresses:**
 

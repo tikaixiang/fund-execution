@@ -67,12 +67,16 @@ partners = {
   #
   # Pull: we collect on a schedule over the NAT egress IP, which the partner
   # allow-lists. Protocol is sftp or api (never plain ftp); schedule is cron.
+  # destination_cidrs are the partner's committed static IPs/ranges the host
+  # resolves within - collector egress is pinned to them and fails closed
+  # anywhere else, so a host move needs this list updated first.
   # acmecustody = {
   #   delivery = "pull"
   #   pull = {
-  #     protocol = "sftp"
-  #     host     = "sftp.acmecustody.example"
-  #     schedule = "0 6 * * *"
+  #     protocol          = "sftp"
+  #     host              = "sftp.acmecustody.example"
+  #     schedule          = "0 6 * * *"
+  #     destination_cidrs = ["203.0.113.10"]
   #   }
   # }
 }

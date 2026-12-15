@@ -36,9 +36,10 @@ variables {
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIkkKmQ0hxXSyfI2FI0wlEWUcGXE/MMsmKxL1oo4+U2M"
       ], i - 1) : null
       pull = i > 8 ? {
-        protocol = i == 9 ? "api" : "sftp"
-        host     = "vendor${i}.example.com"
-        schedule = "0 6 * * *"
+        protocol          = i == 9 ? "api" : "sftp"
+        host              = "vendor${i}.example.com"
+        schedule          = "0 6 * * *"
+        destination_cidrs = ["192.0.2.${i}"]
       } : null
     }
   }

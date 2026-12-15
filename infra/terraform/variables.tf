@@ -258,16 +258,17 @@ variable "openai_model_capacity" {
 # ---------------------------------------------------------------------------
 
 variable "partners" {
-  description = "One entry per external partner, keyed by the partner slug used in the SFTP username and in the `landing-<slug>` container name. Push partners need an SSH public key and at least one source IP; pull partners need a `pull` block describing where we collect from."
+  description = "One entry per external partner, keyed by the partner slug used in the SFTP username and in the `landing-<slug>` container name. Push partners need an SSH public key and at least one source IP; pull partners need a `pull` block describing where we collect from, including the committed destination IPs/CIDRs the host resolves within (the collector's egress NetworkPolicy is pinned to them)."
   type = map(object({
     delivery       = string
     allowed_ips    = optional(list(string), [])
     ssh_public_key = optional(string)
 
     pull = optional(object({
-      protocol = string
-      host     = string
-      schedule = string
+      protocol          = string
+      host              = string
+      schedule          = string
+      destination_cidrs = list(string)
     }))
   }))
   default = {}
@@ -307,9 +308,11 @@ variable "partners" {
         try(partner.pull.protocol, null) != null &&
         contains(["sftp", "api"], try(partner.pull.protocol, "")) &&
         try(length(partner.pull.host), 0) > 0 &&
-        can(regex("^\\S+(\\s+\\S+){4}$", try(partner.pull.schedule, "")))
+        can(regex("^\\S+(\\s+\\S+){4}$", try(partner.pull.schedule, ""))) &&
+        length(try(partner.pull.destination_cidrs, [])) > 0 &&
+        alltrue([for c in try(partner.pull.destination_cidrs, []) : can(cidrhost(strcontains(c, "/") ? c : "${c}/32", 0)) && !endswith(c, "/0")])
       )
     ])
-    error_message = "A pull partner needs `pull = { protocol, host, schedule }` with protocol `sftp` or `api` (plain FTP is not allowed), a non-empty host, and a five-field cron schedule."
+    error_message = "A pull partner needs `pull = { protocol, host, schedule, destination_cidrs }` with protocol `sftp` or `api` (plain FTP is not allowed), a non-empty host, a five-field cron schedule, and at least one destination CIDR (bare IP or CIDR, never `/0`) that the host resolves within - the collector NetworkPolicy is pinned to these CIDRs and fails closed to anywhere else."
   }
 }

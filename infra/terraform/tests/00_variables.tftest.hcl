@@ -36,9 +36,10 @@ variables {
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIkkKmQ0hxXSyfI2FI0wlEWUcGXE/MMsmKxL1oo4+U2M"
       ], i - 1) : null
       pull = i > 8 ? {
-        protocol = i == 9 ? "api" : "sftp"
-        host     = "vendor${i}.example.com"
-        schedule = "0 6 * * *"
+        protocol          = i == 9 ? "api" : "sftp"
+        host              = "vendor${i}.example.com"
+        schedule          = "0 6 * * *"
+        destination_cidrs = ["192.0.2.${i}"]
       } : null
     }
   }
@@ -150,7 +151,7 @@ run "rejects_pull_partner_without_pull_config" {
 run "rejects_plain_ftp_pull_protocol" {
   command = plan
   variables {
-    partners = { partner01 = { delivery = "pull", allowed_ips = [], pull = { protocol = "ftp", host = "v.example.com", schedule = "0 6 * * *" } } }
+    partners = { partner01 = { delivery = "pull", allowed_ips = [], pull = { protocol = "ftp", host = "v.example.com", schedule = "0 6 * * *", destination_cidrs = ["192.0.2.1"] } } }
   }
   expect_failures = [var.partners]
 }
@@ -158,7 +159,31 @@ run "rejects_plain_ftp_pull_protocol" {
 run "rejects_invalid_cron_schedule" {
   command = plan
   variables {
-    partners = { partner01 = { delivery = "pull", allowed_ips = [], pull = { protocol = "sftp", host = "v.example.com", schedule = "every day" } } }
+    partners = { partner01 = { delivery = "pull", allowed_ips = [], pull = { protocol = "sftp", host = "v.example.com", schedule = "every day", destination_cidrs = ["192.0.2.1"] } } }
+  }
+  expect_failures = [var.partners]
+}
+
+run "rejects_pull_partner_without_destination_cidrs" {
+  command = plan
+  variables {
+    partners = { partner01 = { delivery = "pull", allowed_ips = [], pull = { protocol = "sftp", host = "v.example.com", schedule = "0 6 * * *", destination_cidrs = [] } } }
+  }
+  expect_failures = [var.partners]
+}
+
+run "rejects_wildcard_pull_destination_cidr" {
+  command = plan
+  variables {
+    partners = { partner01 = { delivery = "pull", allowed_ips = [], pull = { protocol = "sftp", host = "v.example.com", schedule = "0 6 * * *", destination_cidrs = ["0.0.0.0/0"] } } }
+  }
+  expect_failures = [var.partners]
+}
+
+run "rejects_malformed_pull_destination_cidr" {
+  command = plan
+  variables {
+    partners = { partner01 = { delivery = "pull", allowed_ips = [], pull = { protocol = "api", host = "v.example.com", schedule = "0 6 * * *", destination_cidrs = ["not-an-ip"] } } }
   }
   expect_failures = [var.partners]
 }

@@ -9,6 +9,30 @@ output "egress_ip_address" {
   value       = azurerm_public_ip.nat.ip_address
 }
 
+# Pull-partner destination CIDRs, split by protocol for the collector's
+# egress NetworkPolicy (infra/k8s/40-networkpolicies.yaml, rendered by CI
+# between the BEGIN/END markers in allow-collector-internet). Bare IPs are
+# normalised to /32s, which is the form ipBlock.cidr requires.
+output "collector_sftp_destination_cidrs" {
+  description = "Pinned destination CIDRs for SFTP pull partners (collector egress, TCP 22)."
+  value = distinct(sort(flatten([
+    for partner in var.partners : [
+      for c in try(partner.pull.destination_cidrs, []) :
+      strcontains(c, "/") ? c : "${c}/32"
+    ] if try(partner.pull.protocol, null) == "sftp"
+  ])))
+}
+
+output "collector_api_destination_cidrs" {
+  description = "Pinned destination CIDRs for API pull partners (collector egress, TCP 443)."
+  value = distinct(sort(flatten([
+    for partner in var.partners : [
+      for c in try(partner.pull.destination_cidrs, []) :
+      strcontains(c, "/") ? c : "${c}/32"
+    ] if try(partner.pull.protocol, null) == "api"
+  ])))
+}
+
 # Onboarding a partner means sending them a username and a host, and the
 # storage account name carries a random suffix, so it cannot be reconstructed
 # from config.

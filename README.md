@@ -113,7 +113,7 @@ The submission includes the deployment wiring for every service (`infra/k8s/`) b
 
 **PDF extractor (`pdf-extractor`)** - KEDA scale-from-zero on `pdf-extract`. Sends each child PDF to Document Intelligence (layout analysis), stores extracted key figures with per-field confidence in `pdf_figures`, and fails the file with the low-confidence fields named when confidence is below threshold.
 
-**Collector (`collector`)** - CronJob (nightly sweep; per-partner due-checks in code). Reads due partners from the `partners` table (mirrored from Terraform's `partners` variable), connects to the vendor SFTP/API using credentials mounted from Key Vault, downloads through the NAT egress IP partners allow-list, and uploads into that partner's `landing-<slug>` container - after which the normal queue pipeline takes over unchanged.
+**Collector (`collector`)** - CronJob (nightly sweep; per-partner due-checks in code). Reads due partners from the `partners` table (mirrored from Terraform's `partners` variable), connects to the vendor SFTP/API using credentials mounted from Key Vault, only to the destination CIDRs pinned per partner in Terraform (`partners.pull.destination_cidrs`, rendered into separate port-scoped collector egress policies), downloads through the NAT egress IP partners allow-list, and uploads into that partner's `landing-<slug>` container - after which the normal queue pipeline takes over unchanged.
 
 **Failure handler (`failure-handler`)** - single-replica poller over every queue's dead-letter sub-queue. It peeks messages, resolves them to file records, writes `FAILED` + the dead-letter reason exactly once, and leaves messages in place for operator inspection; reprocessing is always an explicit ops action, never an automatic replay.
 

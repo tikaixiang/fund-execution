@@ -6,7 +6,12 @@
 # IPs via private endpoints, so egress is expressed as the VNet range
 # 10.20.0.0/16 plus the NAT egress path for internet destinations (pull
 # partners), which leaves via ng-meridian and is NOT an ipBlock exception -
-# it is the subnet's default route.
+# it is the subnet's default route. One deliberate exception per namespace
+# is Entra token exchange (allow-entra-token-exchange): Workload Identity
+# federated tokens are redeemed at login.microsoftonline.com:443, a public
+# endpoint with no private endpoint in this design, so identity workloads
+# need internet egress on TCP 443 for that exchange. NetworkPolicy cannot
+# filter egress by FQDN, so the rule is an ipBlock limited to TCP 443.
 #
 # AGC-forwarded traffic originates in the Azure fabric (snet-agc), not in
 # controller pods, so allow-from-agc pairs a namespace peer with an ipBlock
@@ -66,8 +71,49 @@ spec:
         - protocol: TCP
           port: 5671   # Service Bus AMQPS (Entra auth still applies at the service)
 ---
-# Internet egress is collector-only: vendor SFTP/API pulls leave via the NAT
-# gateway. No other ingest pod may initiate traffic off-VNet.
+# Workload Identity token exchange is public and on every pod's critical
+# path: the projected service-account token is redeemed at
+# login.microsoftonline.com:443 (Entra ID), which has no private endpoint
+# in this design. Without this rule every ingest workload fails
+# authentication before it can reach any private-endpoint service.
+# NetworkPolicy has no FQDN egress matching, so the rule is scoped by
+# port (TCP 443 only) and excludes the VNet range already allowed above.
+# All ingest pods run under a workload identity (router/extractor), so
+# the selector is namespace-wide. That deliberately includes the
+# collector: its router identity redeems tokens here too, even though
+# allow-collector-internet below pins its partner destinations. On
+# TCP 443 the collector's internet reach is therefore only as tight as
+# this rule - NetworkPolicy cannot FQDN-filter 443 to Entra alone.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-entra-token-exchange
+  namespace: ingest
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+          except:
+            - 10.20.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+---
+# Internet egress beyond token exchange is collector-only, and pinned to
+# each pull partner's committed destination CIDRs (Terraform
+# partners.pull.destination_cidrs, split by protocol into the
+# collector_sftp_destination_cidrs / collector_api_destination_cidrs
+# outputs): SFTP partners on TCP 22, API partners on TCP 443, both via
+# the NAT gateway. The CI renderer regenerates the egress rules between
+# the BEGIN/END markers below from those outputs (a protocol with no
+# partners gets no rule); applying by hand, replace the placeholder
+# CIDRs and duplicate the ipBlock entries instead. Fail-closed is the
+# point: a host that starts resolving outside its pinned CIDRs stops
+# collecting until Terraform is updated. No other ingest pod may
+# initiate any traffic off-VNet beyond Entra token exchange above.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -79,16 +125,20 @@ spec:
       app.kubernetes.io/name: collector
   policyTypes: [Egress]
   egress:
+    # BEGIN RENDERED COLLECTOR DESTINATIONS
     - to:
         - ipBlock:
-            cidr: 0.0.0.0/0
-          except:
-            - 10.20.0.0/16
+            cidr: REPLACE_ME_SFTP_DESTINATION_CIDR
       ports:
         - protocol: TCP
-          port: 22     # collector SFTP to pull partners, via NAT egress
+          port: 22
+    - to:
+        - ipBlock:
+            cidr: REPLACE_ME_API_DESTINATION_CIDR
+      ports:
         - protocol: TCP
-          port: 443    # collector API pulls, via NAT egress
+          port: 443
+    # END RENDERED COLLECTOR DESTINATIONS
 ---
 # ---- ops ------------------------------------------------------------------
 apiVersion: networking.k8s.io/v1
@@ -233,3 +283,34 @@ spec:
           port: 5432
         - protocol: TCP
           port: 5671   # Service Bus AMQPS (Entra auth still applies at the service)
+---
+# Workload Identity token exchange is public and on the critical path of
+# both identity workloads: their projected service-account tokens are
+# redeemed at login.microsoftonline.com:443 (Entra ID), which has no
+# private endpoint in this design. Without this rule ops-api and the
+# assistant fail authentication before reaching storage, PostgreSQL or
+# Azure OpenAI over their private endpoints. NetworkPolicy has no FQDN
+# egress matching, so the rule is scoped by port (TCP 443 only) and
+# excludes the VNet range already allowed above. Scoped exactly like
+# allow-azure-vnet: ops-web has no workload identity and stays excluded.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-entra-token-exchange
+  namespace: ops
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [ops-api, assistant]
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+          except:
+            - 10.20.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
