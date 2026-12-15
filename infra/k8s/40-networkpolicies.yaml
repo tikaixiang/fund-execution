@@ -102,18 +102,22 @@ spec:
         - protocol: TCP
           port: 443
 ---
-# Internet egress beyond token exchange is collector-only, and pinned to
-# each pull partner's committed destination CIDRs (Terraform
-# partners.pull.destination_cidrs, split by protocol into the
-# collector_sftp_destination_cidrs / collector_api_destination_cidrs
-# outputs): SFTP partners on TCP 22, API partners on TCP 443, both via
-# the NAT gateway. The CI renderer regenerates the egress rules between
-# the BEGIN/END markers below from those outputs (a protocol with no
-# partners gets no rule); applying by hand, replace the placeholder
-# CIDRs and duplicate the ipBlock entries instead. Fail-closed is the
-# point: a host that starts resolving outside its pinned CIDRs stops
-# collecting until Terraform is updated. No other ingest pod may
-# initiate any traffic off-VNet beyond Entra token exchange above.
+# Internet egress beyond token exchange is collector-only. SFTP partners
+# are pinned to their committed destination CIDRs (Terraform
+# partners.pull.destination_cidrs, collector_sftp_destination_cidrs
+# output) on TCP 22 via the NAT gateway, and that pinning fails closed:
+# an SFTP host resolving outside its CIDRs stops collecting until
+# Terraform is updated. TCP 443 is different: allow-entra-token-exchange
+# above opens 443 to the internet for every ingest pod (including the
+# collector's router identity), and NetworkPolicy cannot FQDN-filter
+# that traffic to Entra alone - so the API destinations rendered below
+# (collector_api_destination_cidrs) record the intended endpoints but
+# do not exclusively restrict the collector on 443. The CI renderer
+# regenerates the egress rules between the BEGIN/END markers below from
+# those outputs (a protocol with no partners gets no rule); applying by
+# hand, replace the placeholder CIDRs and duplicate the ipBlock entries
+# instead. No ingest pod other than the collector may initiate any
+# traffic off-VNet beyond Entra token exchange above.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

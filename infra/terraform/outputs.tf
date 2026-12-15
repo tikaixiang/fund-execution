@@ -24,7 +24,7 @@ output "collector_sftp_destination_cidrs" {
 }
 
 output "collector_api_destination_cidrs" {
-  description = "Pinned destination CIDRs for API pull partners (collector egress, TCP 443)."
+  description = "Declared destination CIDRs for API pull partners (collector egress, TCP 443; not exclusively enforced - 443 is open for Entra token exchange)."
   value = distinct(sort(flatten([
     for partner in var.partners : [
       for c in try(partner.pull.destination_cidrs, []) :
