@@ -166,7 +166,7 @@ Tools used: [AI_TOOLS.md](./docs/AI_TOOLS.md)
 
 ### How the agent was used
 
-The work was done iteratively, one prompt at a time. After the agent edited code for a prompt, the resulting changes were reviewed, staged and committed before the next prompt was issued to ensure that the work was done via small increments. Corrections found during review (for example around the network diagram placement, storage account separation, and security posture) were fed back into the next prompt.
+The work was done iteratively, one prompt at a time. After the agent edited code for a prompt, the resulting changes were reviewed, staged and committed before the next prompt was issued to ensure that the work was done via small increments. Corrections found during review (for example around the network diagram placement, storage account separation, and security posture) were fed back into the next prompt. A second agent was also used as an independent reviewer, re-checking the first agent's output for mistakes (such as duplicate resource names, wrong ports, and stale references) before changes were committed.
 
 ### AI Excerpt
 > One unedited excerpt of a real exchange (your prompt and the response) that shaped your work.
