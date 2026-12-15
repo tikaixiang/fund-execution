@@ -155,7 +155,7 @@ metadata:
   namespace: ops
 spec:
   podSelector:
-    matchExpression:
+    matchExpressions:
       - key: app.kubernetes.io/name
         operator: In
         values: [ops-api, assistant]
@@ -207,7 +207,7 @@ spec:
   # ops-web deliberately excluded: it serves a static bundle and needs no
   # Azure egress (its replies to allowed ingress ride the connection track).
   podSelector:
-    matchExpression:
+    matchExpressions:
       - key: app.kubernetes.io/name
         operator: In
         values: [ops-api, assistant]

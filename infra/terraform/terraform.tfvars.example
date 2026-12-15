@@ -13,7 +13,7 @@ environment = "prod"
 # Conditional Access excludes, and is the storage firewall ip_rules on both
 # storage accounts - so it must be the real office/VPN egress ranges,
 # never 0.0.0.0/0.
-ops_allowed_cidrs = ["203.84.201.032"]
+ops_allowed_cidrs = ["203.84.201.0/32"]
 
 # Custom hostname for the ops UI (TLS terminates at the AGC frontend). When
 # set, Terraform creates the parent DNS zone + a CNAME to the frontend, and
