@@ -89,9 +89,10 @@ mirrored into the `partners` table the collector and router read.
    string, use an external scaler rather than re-enabling SAS keys.
 2. **PostgreSQL Entra logins.** Password auth is off, so each workload
    identity needs a login role in PostgreSQL created by the Entra admin
-   (`postgres_admin_group` in Terraform). Until `router`, `extractor`, `api`
-   roles exist, pods authenticate as identities PostgreSQL doesn’t know and
-   the DB is unreachable.
+   (`postgres_admin_group` in Terraform). Until `router`, `extractor`,
+   `failure-handler`, `api` roles exist (with status-write grants for
+   `failure-handler`), pods authenticate as identities PostgreSQL doesn’t
+   know and the DB is unreachable.
 3. **TLS / custom hostname.** `30-gateway.yaml` terminates TLS at the AGC
    frontend (HTTPS :443) with the `ops-tls` Secret synced from Key Vault by
    the CSI driver (`03-secretproviderclasses.yaml`). The certificate is

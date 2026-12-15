@@ -113,7 +113,7 @@
     <li><b>Router always-on</b> (min 1 replica); <b>unzip / parser / PDF workers scale from zero</b> with KEDA on Service Bus depth - busy evenings cost, idle nights don’t</li>
     <li><b>Collector CronJob</b> runs the nightly pull sweep from the NAT egress IP partners allow-list</li>
     <li><b>Deterministic egress:</b> all cluster traffic exits via the NAT gateway’s static IP, so pull partners allow-list one address</li>
-    <li><b>Key-less everywhere:</b> four workload identities (router / extractor / api / assistant), each federated to one service account, each scoped to exactly the queues/containers it needs. SecretProviderClass mounts the few vendor credentials that exist</li>
+    <li><b>Key-less everywhere:</b> five workload identities (router / extractor / failure-handler / api / assistant), each federated to one service account, each scoped to exactly the queues/containers it needs. SecretProviderClass mounts the few vendor credentials that exist</li>
     <li>Images from a <b>Premium, private-link-only ACR</b> - the cluster has no public egress to a registry</li>
   </ul>
 </section>
@@ -125,7 +125,7 @@
     <tr><td>Network (ops)</td><td>One explicit list (<code>ops_allowed_cidrs</code>, the corporate egress) gates <b>four</b> things: WAF allow-list, Conditional Access trusted location, both storage firewalls, and the API server’s authorized ranges - one variable, cannot drift apart</td></tr>
     <tr><td>Ingress</td><td>AGC terminates TLS (:443, cert from Key Vault via CSI sync); WAF in Prevention mode + Default Rule Set; AGC→pod (and assistant→api in-cluster) plaintext inside the VNet, pods accept ingress only from AGC (NetworkPolicies)</td></tr>
     <tr><td>Identity</td><td>Entra-only everywhere: no storage keys, no SAS keys, no DB passwords, no local AKS accounts; Conditional Access blocks the ops group outside trusted ranges</td></tr>
-    <tr><td>Workload blast radius</td><td>Least privilege for each workload: every identity is scoped to exactly the queues, containers and services it needs - extractor cannot write <code>raw</code>; API is read-only on storage and can only enqueue reprocess; assistant can only call the OAI model and read API tools; router cannot read <code>extracted</code> output</td></tr>
+    <tr><td>Workload blast radius</td><td>Least privilege for each workload: every identity is scoped to exactly the queues, containers and services it needs - extractor cannot write <code>raw</code>; failure-handler can only peek DLQs and mark files FAILED, with no storage or send rights; API is read-only on storage and can only enqueue reprocess; assistant can only call the OAI model and read API tools; router cannot read <code>extracted</code> output</td></tr>
     <tr><td>Data protection</td><td><code>raw</code> is WORM-locked (irreversible); Defender for Storage (malware scan), Containers and Key Vault; PostgreSQL zone-redundant High Availability (HA), 21-day Point-In-Time Recovery backups, Entra-only auth</td></tr>
   </table>
 </section>

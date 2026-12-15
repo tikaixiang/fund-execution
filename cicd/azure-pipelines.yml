@@ -285,10 +285,10 @@ stages:
                         ]
                         sub_file(dst / name, pairs)
 
-                    # ServiceAccounts: four REPLACE_ME in document order.
+                    # ServiceAccounts: five REPLACE_ME in document order.
                     sa = dst / "02-serviceaccounts.yaml"
                     text = sa.read_text()
-                    for key in ("router", "extractor", "api", "assistant"):
+                    for key in ("router", "extractor", "api", "assistant", "failure-handler"):
                         text = text.replace('"REPLACE_ME"', f'"{client_ids[key]}"', 1)
                     sa.write_text(text)
 

@@ -12,9 +12,11 @@
 # FAILED transition. That keeps the handler single-replica and simple - it
 # never races the workers for files still in flight.
 #
-# Identity: extractor (queue receive grants include DLQ peek on its queues;
-# DB write for status). Runs as a single replica: one scanner is enough and
-# avoids duplicate status writes racing each other.
+# Identity: its own failure-handler identity (Service Bus receive on all
+# five queues' DLQs - including file-received and reprocess, which the
+# extractor workers must not hold - plus DB write for status; no storage,
+# no send). Runs as a single replica: one scanner is enough and avoids
+# duplicate status writes racing each other.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -36,7 +38,7 @@ spec:
         app.kubernetes.io/name: failure-handler
         azure.workload.identity/use: "true"
     spec:
-      serviceAccountName: extractor
+      serviceAccountName: failure-handler
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
@@ -55,7 +57,7 @@ spec:
             - name: COMPONENT
               value: failure-handler
             - name: POSTGRES_USER
-              value: extractor
+              value: failure-handler
             - name: DLQ_POLL_INTERVAL_SECONDS
               value: "60"
           ports:

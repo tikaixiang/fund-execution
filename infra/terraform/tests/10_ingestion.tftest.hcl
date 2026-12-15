@@ -188,6 +188,23 @@ run "service_bus_is_premium_private_and_has_all_queues" {
   }
 }
 
+run "failure_handler_has_its_own_identity_with_receive_on_every_queue" {
+  command = plan
+
+  assert {
+    condition     = length([azurerm_user_assigned_identity.workload["failure-handler"]]) == 1
+    error_message = "The failure handler needs its own workload identity, not the extractor identity."
+  }
+  assert {
+    condition     = alltrue([for q in ["file-received", "unzip", "parse", "pdf-extract", "reprocess"] : azurerm_role_assignment.servicebus["failure-handler-${q}-receive"].role_definition_name == "Azure Service Bus Data Receiver"])
+    error_message = "The failure handler must hold Service Bus Data Receiver on all five queues so it can peek every DLQ (including file-received and reprocess)."
+  }
+  assert {
+    condition     = !contains(keys(azurerm_role_assignment.servicebus), "extractor-file-received-receive") && !contains(keys(azurerm_role_assignment.servicebus), "extractor-reprocess-receive")
+    error_message = "The extraction workers (extractor identity) must not gain receive rights on file-received or reprocess."
+  }
+}
+
 run "nat_gateway_gives_static_egress_for_pull_jobs" {
   command = plan
 

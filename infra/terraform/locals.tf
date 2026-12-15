@@ -64,10 +64,11 @@ locals {
   # federated credential, the role assignments and the Key Vault grant, so a
   # subject cannot drift away from its permissions.
   workload_identities = {
-    router    = "system:serviceaccount:ingest:router"
-    extractor = "system:serviceaccount:ingest:extractor"
-    api       = "system:serviceaccount:ops:api"
-    assistant = "system:serviceaccount:ops:assistant"
+    router            = "system:serviceaccount:ingest:router"
+    extractor         = "system:serviceaccount:ingest:extractor"
+    "failure-handler" = "system:serviceaccount:ingest:failure-handler"
+    api               = "system:serviceaccount:ops:api"
+    assistant         = "system:serviceaccount:ops:assistant"
   }
 
   # Read scopes for the operations group. Container-scoped wherever the
@@ -95,6 +96,17 @@ locals {
     "extractor-pdf-extract-receive" = { identity = "extractor", queue = "pdf-extract", role = "Azure Service Bus Data Receiver" }
     "extractor-parse-send"          = { identity = "extractor", queue = "parse", role = "Azure Service Bus Data Sender" }
     "extractor-pdf-extract-send"    = { identity = "extractor", queue = "pdf-extract", role = "Azure Service Bus Data Sender" }
+
+    # Failure handler: peeks every queue's dead-letter sub-queue to mark files
+    # FAILED. Receive on all five queues and nothing else - no send, no
+    # storage. Its own identity (not extractor) so the extraction workers do
+    # not gain receive rights on file-received/reprocess, and a compromised
+    # handler cannot read raw/ or write extracted/.
+    "failure-handler-file-received-receive" = { identity = "failure-handler", queue = "file-received", role = "Azure Service Bus Data Receiver" }
+    "failure-handler-unzip-receive"         = { identity = "failure-handler", queue = "unzip", role = "Azure Service Bus Data Receiver" }
+    "failure-handler-parse-receive"         = { identity = "failure-handler", queue = "parse", role = "Azure Service Bus Data Receiver" }
+    "failure-handler-pdf-extract-receive"   = { identity = "failure-handler", queue = "pdf-extract", role = "Azure Service Bus Data Receiver" }
+    "failure-handler-reprocess-receive"     = { identity = "failure-handler", queue = "reprocess", role = "Azure Service Bus Data Receiver" }
 
     # Ops API: the only thing it may do is ask for a reprocess. It gets no
     # receive permission, because "read a queue" and "complete a message

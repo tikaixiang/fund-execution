@@ -1,19 +1,22 @@
 # Identities for the workloads that run in AKS.
 #
-# Four, not one, because the boundary that actually matters is "what can a
+# Five, not one, because the boundary that actually matters is "what can a
 # compromised component do":
 #
-#   router    - consumes the landing zone, writes originals to `raw`, hands off
-#               to unzip. Cannot read `extracted` output it did not produce.
-#   extractor - reads `raw`, writes `extracted`, calls Document Intelligence.
-#               Cannot write `raw`, so a parser bug can only damage the
-#               reproducible copy.
-#   api       - READ ONLY on storage everywhere; the one write it may do is
-#               enqueue a reprocess. A compromised ops web UI can enumerate
-#               and download, but cannot delete, overwrite or purge anything.
-#   assistant - the AI chat backend. Inference against OpenAI only; no storage,
-#               no queue, no database write. It asks questions about file
-#               status through the API, it does not hold the records itself.
+#   router          - consumes the landing zone, writes originals to `raw`, hands off
+#                     to unzip. Cannot read `extracted` output it did not produce.
+#   extractor       - reads `raw`, writes `extracted`, calls Document Intelligence.
+#                     Cannot write `raw`, so a parser bug can only damage the
+#                     reproducible copy.
+#   failure-handler - peeks every queue's DLQ and writes FAILED status in
+#                     PostgreSQL. Service Bus receive on all five queues only:
+#                     no send, no storage, no vault secrets.
+#   api             - READ ONLY on storage everywhere; the one write it may do is
+#                     enqueue a reprocess. A compromised ops web UI can enumerate
+#                     and download, but cannot delete, overwrite or purge anything.
+#   assistant       - the AI chat backend. Inference against OpenAI only; no storage,
+#                     no queue, no database write. It asks questions about file
+#                     status through the API, it does not hold the records itself.
 #
 # `archive` deliberately has no identity: movement into it is a lifecycle
 # management rule, not an application operation.
