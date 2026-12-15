@@ -256,6 +256,7 @@ stages:
 
                     acr = v("acr_login_server")
                     client_ids = v("workload_identity_client_ids")
+                    identity_names = v("workload_identity_names")
                     key_vault = v("key_vault_name")
                     accounts = v("storage_accounts")
 
@@ -279,7 +280,7 @@ stages:
                             ('DATA_BLOB_ENDPOINT: "REPLACE_ME"', f'DATA_BLOB_ENDPOINT: "https://{accounts["data"]}.blob.core.windows.net"'),
                             ('SERVICEBUS_HOST: "REPLACE_ME"', f'SERVICEBUS_HOST: "{v("servicebus_host")}"'),
                             ('POSTGRES_HOST: "REPLACE_ME"', f'POSTGRES_HOST: "{v("postgres_fqdn")}"'),
-                            ('POSTGRES_USER: "REPLACE_ME"', 'POSTGRES_USER: "api"'),  # per-component env overrides this in each Deployment
+                            ('POSTGRES_USER: "REPLACE_ME"', f'POSTGRES_USER: "{identity_names["api"]}"'),  # default only; per-component env overrides this in each Deployment
                             ('OPENAI_ENDPOINT: "REPLACE_ME"', f'OPENAI_ENDPOINT: "{v("openai_endpoint")}"'),
                             ('DOCINTEL_ENDPOINT: "REPLACE_ME"', f'DOCINTEL_ENDPOINT: "{v("document_intelligence_endpoint")}"'),
                         ]
@@ -291,6 +292,20 @@ stages:
                     for key in ("router", "extractor", "api", "assistant", "failure-handler"):
                         text = text.replace('"REPLACE_ME"', f'"{client_ids[key]}"', 1)
                     sa.write_text(text)
+
+                    # PostgreSQL Entra principal names: POSTGRES_USER is the managed
+                    # identity name (id-<workload>-<key>), not the short key, because
+                    # Flexible Server roles are created under the identity name.
+                    # Targeted at "value:" specifically so the KEDA identityId
+                    # placeholders (client IDs) in 10/11 are claimed separately below.
+                    for name, key in (("10-ingest-router.yaml", "router"),
+                                      ("11-unzip-worker.yaml", "extractor"),
+                                      ("12-register-parser.yaml", "extractor"),
+                                      ("13-pdf-extractor.yaml", "extractor"),
+                                      ("14-collector-cronjob.yaml", "router"),
+                                      ("15-failure-handler.yaml", "failure-handler"),
+                                      ("20-ops-api.yaml", "api")):
+                        sub_file(dst / name, [('value: "REPLACE_ME"', f'value: "{identity_names[key]}"')])
 
                     # Key Vault CSI: vault name (both namespaces) + TLS cert/key secret names (ops class),
                     # then the two clientID placeholders in document order - router (ingest) then api (ops).

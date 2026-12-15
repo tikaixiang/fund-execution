@@ -46,7 +46,7 @@ spec:
             - name: COMPONENT
               value: pdf-extractor
             - name: POSTGRES_USER
-              value: extractor
+              value: "REPLACE_ME"   # output: workload_identity_names.extractor
             # Below the confidence floor, extraction fails the file rather
             # than storing guesses as figures.
             - name: MIN_CONFIDENCE

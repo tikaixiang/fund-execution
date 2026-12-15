@@ -57,7 +57,7 @@ spec:
             - name: COMPONENT
               value: failure-handler
             - name: POSTGRES_USER
-              value: failure-handler
+              value: "REPLACE_ME"   # output: workload_identity_names["failure-handler"]
             - name: DLQ_POLL_INTERVAL_SECONDS
               value: "60"
           ports:

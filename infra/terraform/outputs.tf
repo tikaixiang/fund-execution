@@ -71,6 +71,16 @@ output "workload_identity_client_ids" {
   }
 }
 
+# PostgreSQL Flexible Server Entra logins use the managed identity's name
+# as the principal/role name (id-<workload>-<key>, e.g. id-meridian-router),
+# not the short identity key - rendered into POSTGRES_USER by CI.
+output "workload_identity_names" {
+  description = "Managed identity name per workload identity, for POSTGRES_USER (PostgreSQL Entra role names must match the identity name)."
+  value = {
+    for key, identity in azurerm_user_assigned_identity.workload : key => identity.name
+  }
+}
+
 output "postgres_fqdn" {
   description = "Fully qualified domain name of the PostgreSQL Flexible Server."
   value       = azurerm_postgresql_flexible_server.main.fqdn

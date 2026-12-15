@@ -52,6 +52,7 @@ Every `REPLACE_ME` / `REPLACE_ACR_LOGIN_SERVER` in these files comes from
 | Placeholder | Terraform output |
 |---|---|
 | `workload_identity_client_ids.*` | `workload_identity_client_ids` |
+| `POSTGRES_USER` (per-component env + ConfigMap default) | `workload_identity_names.*` (managed identity names, e.g. `id-meridian-router` - not the short keys) |
 | storage account names / blob endpoints | `storage_accounts` (+ derive `https://<name>.blob.core.windows.net`) |
 | `POSTGRES_HOST` | `postgres_fqdn` |
 | `SERVICEBUS_HOST` (KEDA `namespaceFromEnv`) | `servicebus_host` (already wired via the `meridian-config` ConfigMap into each scaled pod's env) |
@@ -89,10 +90,20 @@ mirrored into the `partners` table the collector and router read.
    string, use an external scaler rather than re-enabling SAS keys.
 2. **PostgreSQL Entra logins.** Password auth is off, so each workload
    identity needs a login role in PostgreSQL created by the Entra admin
-   (`postgres_admin_group` in Terraform). Until `router`, `extractor`,
-   `failure-handler`, `api` roles exist (with status-write grants for
-   `failure-handler`), pods authenticate as identities PostgreSQL doesn’t
-   know and the DB is unreachable.
+   (`postgres_admin_group` in Terraform). Flexible Server role names must
+   match the Entra principal name - for managed identities that is the
+   identity name (`id-<workload>-<key>` from the `workload_identity_names`
+   output, e.g. `id-meridian-router`), which is also what `POSTGRES_USER`
+   carries. As the Entra admin, on the `postgres` database:
+
+   ```sql
+   SELECT * FROM pg_catalog.pgaadauth_create_principal('id-meridian-router', false, false);
+   ```
+
+   Repeat for `id-meridian-extractor`, `id-meridian-failure-handler`
+   (plus status-write grants), and `id-meridian-api`. Until those roles
+   exist, pods authenticate as identities PostgreSQL doesn’t know and
+   the DB is unreachable.
 3. **TLS / custom hostname.** `30-gateway.yaml` terminates TLS at the AGC
    frontend (HTTPS :443) with the `ops-tls` Secret synced from Key Vault by
    the CSI driver (`03-secretproviderclasses.yaml`). The certificate is

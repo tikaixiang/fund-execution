@@ -58,7 +58,7 @@ spec:
                 - name: COMPONENT
                   value: collector
                 - name: POSTGRES_USER
-                  value: router
+                  value: "REPLACE_ME"   # output: workload_identity_names.router
                 - name: PULL_SECRETS_DIR
                   value: /mnt/secrets/kv
               resources:

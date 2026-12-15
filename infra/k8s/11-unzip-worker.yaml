@@ -46,7 +46,7 @@ spec:
             - name: COMPONENT
               value: unzip-worker
             - name: POSTGRES_USER
-              value: extractor
+              value: "REPLACE_ME"   # output: workload_identity_names.extractor
           ports:
             - name: http
               containerPort: 8080

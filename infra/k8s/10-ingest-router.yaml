@@ -47,7 +47,7 @@ spec:
             - name: COMPONENT
               value: router
             - name: POSTGRES_USER
-              value: router
+              value: "REPLACE_ME"   # output: workload_identity_names.router
           ports:
             - name: http
               containerPort: 8080

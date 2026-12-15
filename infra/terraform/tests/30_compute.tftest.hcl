@@ -78,6 +78,10 @@ run "aks_is_private_zonal_and_workload_identity_ready" {
     condition     = azurerm_kubernetes_cluster.main.local_account_disabled == true && azurerm_kubernetes_cluster.main.azure_active_directory_role_based_access_control[0].azure_rbac_enabled == true
     error_message = "Disable local accounts; use Entra ID + Azure RBAC for Kubernetes."
   }
+  assert {
+    condition     = alltrue([for key in ["router", "extractor", "failure-handler", "api", "assistant"] : azurerm_user_assigned_identity.workload[key].name == "id-${var.workload}-${key}"])
+    error_message = "Workload identity names must be id-<workload>-<key>: PostgreSQL Entra role names (and POSTGRES_USER) use the full managed identity name, not the short key."
+  }
 }
 
 run "aks_has_keda_and_key_vault_csi" {

@@ -36,7 +36,7 @@ data:
   POSTGRES_HOST: "REPLACE_ME"
   POSTGRES_PORT: "5432"
   POSTGRES_DB: "meridian"
-  POSTGRES_USER: "REPLACE_ME"                  # Entra principal name per identity, e.g. router
+  POSTGRES_USER: "REPLACE_ME"                  # Entra principal name per identity (managed identity name, e.g. id-<workload>-router)
 
   # AI services (outputs: openai_endpoint, document_intelligence_endpoint).
   OPENAI_ENDPOINT: "REPLACE_ME"

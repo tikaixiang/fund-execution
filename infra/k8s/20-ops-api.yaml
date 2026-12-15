@@ -47,7 +47,7 @@ spec:
             - name: COMPONENT
               value: ops-api
             - name: POSTGRES_USER
-              value: api
+              value: "REPLACE_ME"   # output: workload_identity_names.api
           ports:
             - name: http
               containerPort: 8080
