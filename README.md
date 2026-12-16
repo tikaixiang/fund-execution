@@ -160,6 +160,7 @@ The submission includes the deployment wiring for every service (`infra/k8s/`) b
 - Operator connectivity without the IP allow-list: either implement a point-to-site VPN gateway, or route the existing corporate VPN into the VNet (with Azure DNS for clients). Either way, both storage accounts can return to `public_network_access = "Disabled"` and the cluster can drop its public FQDN (`private_cluster_public_fqdn_enabled = false`, no authorized IP ranges) with the IP allow-list removed, restoring the private-only posture everywhere.
 - Implement TLS reencryption between the Gateway and the pods. For even more security, implement mTLS.
 - FQDN-filtered egress with Cilium: move AKS to Azure CNI powered by Cilium with ACNS security enabled and replace the broad TCP 443 Entra token-exchange rules (currently 0.0.0.0/0) with CiliumNetworkPolicy rules scoped to login.microsoftonline.com, so token-exchange egress is hostname-based instead of internet-wide.
+- Implement alerting for file-processing issues, including spikes in FAILED files, DLQ growth, malicious or quarantined files, files stuck in RECEIVED, and missing expected partner deliveries, with notifications routed to the operations team.
 
 ## AI Usage
 

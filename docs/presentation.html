@@ -221,6 +221,7 @@
     <li>Operator connectivity without the IP allow-list: either implement a point-to-site VPN gateway, or route the existing corporate VPN into the VNet (with Azure DNS for clients). Either way, both storage accounts can return to <code>public_network_access = "Disabled"</code> and the cluster can drop its public FQDN (<code>private_cluster_public_fqdn_enabled = false</code>, no authorized IP ranges) with the IP allow-list removed, restoring the private-only posture everywhere.</li>
     <li>Implement TLS reencryption between the Gateway and the pods. For even more security, implement mTLS.</li>
     <li>FQDN-filtered egress with Cilium: move AKS to Azure CNI powered by Cilium with ACNS security enabled and replace the broad TCP 443 Entra token-exchange rules (currently 0.0.0.0/0) with CiliumNetworkPolicy rules scoped to login.microsoftonline.com, so token-exchange egress is hostname-based instead of internet-wide.</li>
+    <li>Implement alerting for file-processing issues, including spikes in FAILED files, DLQ growth, malicious or quarantined files, files stuck in RECEIVED, and missing expected partner deliveries, with notifications routed to the operations team.</li>
   </ul>
   <p><b>Thank you - questions?</b></p>
   <p class="sub">Repo map: <code>infra/terraform</code> (validated by the test suite in <code>infra/terraform/tests</code>), <code>infra/k8s</code>, <code>cicd/azure-pipelines.yml</code>, diagrams in <code>docs/</code> and <code>cicd/</code>.</p>
