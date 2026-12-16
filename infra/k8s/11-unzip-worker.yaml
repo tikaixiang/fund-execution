@@ -2,7 +2,7 @@
 #
 # Consumes `unzip`, extracts children into extracted/ with zip-bomb limits
 # (entry count, uncompressed size, path traversal - enforced in application
-# code), tracks each child PDF as its own file record linked to the parent,
+# code), tracks each child file as its own file record linked to the parent,
 # and enqueues children: PDFs -> pdf-extract, inner registers -> parse.
 # Scales from zero on queue depth.
 #
