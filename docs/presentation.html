@@ -58,7 +58,7 @@
   <div class="cols">
     <div class="card"><h3>What arrives, every day</h3>
       <ul>
-        <li><b>12 partners</b> - 8 push files to us over SFTP, 4 we collect from by SFTP/API on a schedule</li>
+        <li><b>12 partners</b> - 8 push files to us over SFTP, 4 I collect from by SFTP/API on a schedule</li>
         <li><b>CSV/XLSX registers</b> and <b>ZIPs containing PDF statements and/or registers</b></li>
         <li>Files land every night</li>
       </ul></div>
@@ -178,7 +178,7 @@
 </section>
 
 <section class="slide">
-  <h2>Key design decisions - and what we rejected</h2>
+  <h2>Key design decisions - and what I rejected</h2>
   <table>
     <tr><th>Decision</th><th>Alternative rejected</th><th>Why</th></tr>
     <tr><td>Single IP list for storage account with containers for isolation</td><td>Network-isolated storage account per partner</td><td>Reduces operational complexity and costs and improves scalability - minimal accounts to manage; dedicated containers and credentials provide isolation, unless a compliance requirement demands per-partner accounts</td></tr>
@@ -201,7 +201,7 @@
       <li>PostgreSQL GP with HA standby</li>
       <li>Defender Standard plans</li></ul>
       <p class="sub">Workers scale to zero; everything else is the price of zonal, private, key-less defaults.</p></div>
-    <div class="card"><h3>Risks we accepted</h3>
+    <div class="card"><h3>Risks I accepted</h3>
       <ul>
         <li><span class="warn">raw lock is irreversible</span> - first apply deliberately unlocks, then locks</li>
         <li>IP allow-list instead of a VPN tunnel: the listed egress authenticates a shared NAT location, not a person - reachability rests on the firewall list staying tight, with Entra RBAC/SAS as the identity gate</li>
