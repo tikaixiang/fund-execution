@@ -13,7 +13,7 @@
 # never races the workers for files still in flight.
 #
 # Identity: its own failure-handler identity (Service Bus receive on all
-# five queues' DLQs - including file-received and reprocess, which the
+# six queues' DLQs - including file-received, scan-results and reprocess, which the
 # extractor workers must not hold - plus DB write for status; no storage,
 # no send). Runs as a single replica: one scanner is enough and avoids
 # duplicate status writes racing each other.

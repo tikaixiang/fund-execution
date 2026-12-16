@@ -178,8 +178,8 @@
   <text x="1125" y="582" font-size="12" font-weight="bold" fill="#444441">Private PaaS services (all via snet-pe)</text>
 
   <rect x="1125" y="594" width="510" height="52" rx="6" fill="#FFFFFF" stroke="#888780" stroke-width="1"/>
-  <text x="1135" y="614" font-size="11" font-weight="bold" fill="#444441">egst-meridian-landing → sbns-meridian (Service Bus Premium)</text>
-  <text x="1135" y="632" font-size="10" fill="#5F5E5A">BlobCreated (landing-*) → file-received · unzip · parse · pdf-extract · reprocess · SB AMQP :5671</text>
+  <text x="1135" y="614" font-size="11" font-weight="bold" fill="#444441">egst-meridian-landing + scan topic → sbns-meridian (Service Bus Premium)</text>
+  <text x="1135" y="632" font-size="9" fill="#5F5E5A">BlobCreated → file-received · clean scan → scan-results · unzip · parse · pdf-extract · reprocess · SB :5671</text>
 
   <rect x="1125" y="654" width="250" height="52" rx="6" fill="#FFFFFF" stroke="#888780" stroke-width="1"/>
   <text x="1135" y="674" font-size="11" font-weight="bold" fill="#444441">kv-meridian7q2m4z</text>

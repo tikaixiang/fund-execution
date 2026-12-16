@@ -26,6 +26,7 @@ data:
   # Messaging (output: servicebus_host). Queues are fixed by messaging.tf:
   SERVICEBUS_HOST: "REPLACE_ME"                # terraform output -raw servicebus_host
   QUEUE_FILE_RECEIVED: "file-received"
+  QUEUE_SCAN_RESULTS: "scan-results"
   QUEUE_UNZIP: "unzip"
   QUEUE_PARSE: "parse"
   QUEUE_PDF_EXTRACT: "pdf-extract"
@@ -61,6 +62,7 @@ data:
   DATA_BLOB_ENDPOINT: "REPLACE_ME"
   SERVICEBUS_HOST: "REPLACE_ME"
   QUEUE_FILE_RECEIVED: "file-received"
+  QUEUE_SCAN_RESULTS: "scan-results"
   QUEUE_UNZIP: "unzip"
   QUEUE_PARSE: "parse"
   QUEUE_PDF_EXTRACT: "pdf-extract"

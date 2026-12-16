@@ -175,8 +175,8 @@ run "service_bus_is_premium_private_and_has_all_queues" {
     error_message = "Minimum TLS must be 1.2."
   }
   assert {
-    condition     = toset(keys(azurerm_servicebus_queue.this)) == toset(["file-received", "unzip", "parse", "pdf-extract", "reprocess"])
-    error_message = "Queues must be exactly: file-received, unzip, parse, pdf-extract, reprocess."
+    condition     = toset(keys(azurerm_servicebus_queue.this)) == toset(["file-received", "scan-results", "unzip", "parse", "pdf-extract", "reprocess"])
+    error_message = "Queues must be exactly: file-received, scan-results, unzip, parse, pdf-extract, reprocess."
   }
   assert {
     condition     = alltrue([for q in values(azurerm_servicebus_queue.this) : q.dead_lettering_on_message_expiration == true && q.max_delivery_count >= 3])
@@ -196,12 +196,33 @@ run "failure_handler_has_its_own_identity_with_receive_on_every_queue" {
     error_message = "The failure handler needs its own workload identity, not the extractor identity."
   }
   assert {
-    condition     = alltrue([for q in ["file-received", "unzip", "parse", "pdf-extract", "reprocess"] : azurerm_role_assignment.servicebus["failure-handler-${q}-receive"].role_definition_name == "Azure Service Bus Data Receiver"])
-    error_message = "The failure handler must hold Service Bus Data Receiver on all five queues so it can peek every DLQ (including file-received and reprocess)."
+    condition     = alltrue([for q in ["file-received", "scan-results", "unzip", "parse", "pdf-extract", "reprocess"] : azurerm_role_assignment.servicebus["failure-handler-${q}-receive"].role_definition_name == "Azure Service Bus Data Receiver"])
+    error_message = "The failure handler must hold Service Bus Data Receiver on all six queues so it can peek every DLQ (including file-received, scan-results and reprocess)."
   }
   assert {
     condition     = !contains(keys(azurerm_role_assignment.servicebus), "extractor-file-received-receive") && !contains(keys(azurerm_role_assignment.servicebus), "extractor-reprocess-receive")
     error_message = "The extraction workers (extractor identity) must not gain receive rights on file-received or reprocess."
+  }
+}
+
+run "malware_scan_results_gate_the_router_release" {
+  command = plan
+
+  assert {
+    condition     = azurerm_eventgrid_topic.scan_results.public_network_access_enabled == true
+    error_message = "The scan-results topic must allow public network access: Defender for Storage cannot publish to a private-endpoint-only custom topic."
+  }
+  assert {
+    condition     = contains(azurerm_eventgrid_event_subscription.scan_results.included_event_types, "Microsoft.Security.MalwareScanningResult")
+    error_message = "The scan-results subscription must forward Microsoft.Security.MalwareScanningResult events to the scan-results queue."
+  }
+  assert {
+    condition     = azurerm_role_assignment.servicebus["router-scan-results-receive"].role_definition_name == "Azure Service Bus Data Receiver"
+    error_message = "The router must consume scan-results - a clean verdict is the release trigger for copying into raw/."
+  }
+  assert {
+    condition     = azurerm_role_assignment.router_quarantine_writer.role_definition_name == "Storage Blob Data Contributor"
+    error_message = "Malicious files must be movable to quarantine/ (never raw/): the router needs Contributor on the quarantine container only."
   }
 }
 

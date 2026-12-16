@@ -67,14 +67,27 @@ resource "azurerm_storage_account" "data" {
 # assignments in identity.tf and ops_access.tf can scope to one container
 # without an index expression:
 #
-#   raw       - originals exactly as received; WORM-locked below.
-#   extracted - unzip / parse / PDF output. Reproducible from `raw`.
+#   raw        - originals exactly as received; WORM-locked below.
+#   quarantine - blobs Defender for Storage flagged malicious on landing.
+#                Deliberately NOT WORM (a locked malicious original would
+#                be trapped for the full retention period) and short-lived
+#                (lifecycle.tf expires it) - investigation holding, not a
+#                system of record. No workload reads it; see identity.tf.
+#   extracted  - unzip / parse / PDF output. Reproducible from `raw`.
 #   archive   - long-term copies parked by the application, then tiered to the
 #               Archive tier by lifecycle.tf. Lifecycle rules cannot move
 #               blobs between containers, so populating this container is an
 #               application copy; no identity is granted for it yet.
 resource "azurerm_storage_container" "raw" {
   name                  = "raw"
+  storage_account_id    = azurerm_storage_account.data.id
+  container_access_type = "private"
+
+  depends_on = [azurerm_private_endpoint.this]
+}
+
+resource "azurerm_storage_container" "quarantine" {
+  name                  = "quarantine"
   storage_account_id    = azurerm_storage_account.data.id
   container_access_type = "private"
 

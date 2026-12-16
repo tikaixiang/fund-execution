@@ -85,8 +85,11 @@ locals {
   # has no business receiving from `pdf-extract`, and a compromised web UI
   # should not be able to drain the queue a worker is consuming.
   servicebus_grants = {
-    # Router: turns a landing file into `raw`, then hands off to unzip.
+    # Router: intake on file-received (record RECEIVED only), release on
+    # scan-results (clean = copy to `raw/`, malicious = quarantine/), plus
+    # reprocess. Sends only the handoff to unzip.
     "router-file-received-receive" = { identity = "router", queue = "file-received", role = "Azure Service Bus Data Receiver" }
+    "router-scan-results-receive"  = { identity = "router", queue = "scan-results", role = "Azure Service Bus Data Receiver" }
     "router-reprocess-receive"     = { identity = "router", queue = "reprocess", role = "Azure Service Bus Data Receiver" }
     "router-unzip-send"            = { identity = "router", queue = "unzip", role = "Azure Service Bus Data Sender" }
 
@@ -98,11 +101,12 @@ locals {
     "extractor-pdf-extract-send"    = { identity = "extractor", queue = "pdf-extract", role = "Azure Service Bus Data Sender" }
 
     # Failure handler: peeks every queue's dead-letter sub-queue to mark files
-    # FAILED. Receive on all five queues and nothing else - no send, no
+    # FAILED. Receive on all six queues and nothing else - no send, no
     # storage. Its own identity (not extractor) so the extraction workers do
     # not gain receive rights on file-received/reprocess, and a compromised
     # handler cannot read raw/ or write extracted/.
     "failure-handler-file-received-receive" = { identity = "failure-handler", queue = "file-received", role = "Azure Service Bus Data Receiver" }
+    "failure-handler-scan-results-receive"  = { identity = "failure-handler", queue = "scan-results", role = "Azure Service Bus Data Receiver" }
     "failure-handler-unzip-receive"         = { identity = "failure-handler", queue = "unzip", role = "Azure Service Bus Data Receiver" }
     "failure-handler-parse-receive"         = { identity = "failure-handler", queue = "parse", role = "Azure Service Bus Data Receiver" }
     "failure-handler-pdf-extract-receive"   = { identity = "failure-handler", queue = "pdf-extract", role = "Azure Service Bus Data Receiver" }

@@ -1,8 +1,9 @@
 # Microsoft Defender for Cloud, subscription scope.
 #
 # StorageAccounts  - malware scanning + sensitive-data threat detection on
-#                    both storage accounts. This is the plan that makes a
-#                    poisoned register file visible before a worker parses it.
+#                    both storage accounts. On the landing account the scan
+#                    result gates the router: only a clean verdict releases
+#                    the copy into `raw/` (see messaging.tf scan-results).
 # Containers       - runtime protection for the AKS node pools.
 # KeyVaults        - anomalous access detection on the vault.
 #
@@ -21,4 +22,37 @@ resource "azurerm_security_center_subscription_pricing" "this" {
 
   tier          = "Standard"
   resource_type = each.key
+  # DefenderForStorageV2 is the plan whose extensions carry on-upload
+  # malware scanning; without the subplan/extension blocks the Standard
+  # tier alone does not guarantee scanning is actually switched on.
+  subplan = each.key == "StorageAccounts" ? "DefenderForStorageV2" : null
+
+  dynamic "extension" {
+    for_each = each.key == "StorageAccounts" ? ["OnUploadMalwareScanning", "SensitiveDataDiscovery"] : []
+    content {
+      name = extension.value
+      additional_extension_properties = extension.value == "OnUploadMalwareScanning" ? {
+        CapGBPerMonthPerStorageAccount = "10000"
+        BlobScanResultsOptions         = "BlobIndexTags"
+      } : {}
+    }
+  }
+}
+
+# Per-account override for the landing account only: send every scan
+# result to the scan-results Event Grid topic (messaging.tf). The router
+# consumes clean verdicts from there before copying a file into `raw/`;
+# malicious verdicts route the blob to `quarantine/` instead (see
+# storage_data.tf). The data account keeps the subscription-level
+# settings - its blobs are scanned, but no workload gates on those
+# results (workers read `raw/` originals that were already cleared in
+# landing, and `extracted/` children are reproducible derivatives).
+resource "azurerm_security_center_storage_defender" "landing" {
+  storage_account_id = azurerm_storage_account.landing.id
+
+  override_subscription_settings_enabled       = true
+  malware_scanning_on_upload_enabled           = true
+  malware_scanning_on_upload_cap_gb_per_month  = 10000
+  scan_results_event_grid_topic_id             = azurerm_eventgrid_topic.scan_results.id
+  sensitive_data_discovery_enabled             = true
 }

@@ -3,13 +3,14 @@
 # Five, not one, because the boundary that actually matters is "what can a
 # compromised component do":
 #
-#   router          - consumes the landing zone, writes originals to `raw`, hands off
-#                     to unzip. Cannot read `extracted` output it did not produce.
+#   router          - records landing arrivals, on a clean scan writes originals
+#                     to `raw` and hands off to unzip (malicious scans go to
+#                     `quarantine/` instead). Cannot read `extracted` output.
 #   extractor       - reads `raw`, writes `extracted`, calls Document Intelligence.
 #                     Cannot write `raw`, so a parser bug can only damage the
 #                     reproducible copy.
 #   failure-handler - peeks every queue's DLQ and writes FAILED status in
-#                     PostgreSQL. Service Bus receive on all five queues only:
+#                     PostgreSQL. Service Bus receive on all six queues only:
 #                     no send, no storage, no vault secrets.
 #   api             - READ ONLY on storage everywhere; the one write it may do is
 #                     enqueue a reprocess. A compromised ops web UI can enumerate
@@ -64,6 +65,16 @@ resource "azurerm_role_assignment" "router_raw_writer" {
   principal_id         = azurerm_user_assigned_identity.workload["router"].principal_id
 }
 
+# Malicious-verdict path: the router moves flagged landing blobs here
+# instead of `raw/`. Container-scoped like the raw grant; no other
+# identity is granted on quarantine (the ops API cannot download from
+# it, the extractor cannot read it - investigation access is break-glass).
+resource "azurerm_role_assignment" "router_quarantine_writer" {
+  scope                = azurerm_storage_container.quarantine.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = azurerm_user_assigned_identity.workload["router"].principal_id
+}
+
 resource "azurerm_role_assignment" "router_landing" {
   scope                = azurerm_storage_account.landing.id
   role_definition_name = "Storage Blob Data Contributor"
@@ -106,7 +117,9 @@ resource "azurerm_role_assignment" "api_landing_reader" {
 # This role has to sit at account scope: it grants
 # `blobServices/generateUserDelegationKey/action`, an account-level operation,
 # so a container-scoped grant would not authorise the call. Both accounts get
-# it - a file that FAILED before the copy to `raw` only exists on landing.
+# it - a file that FAILED before the copy to `raw` exists only on landing
+# (not scanned yet) or in `quarantine/` (malicious; app logic must refuse
+# to mint download SASes for malicious files regardless of this grant).
 resource "azurerm_role_assignment" "api_blob_delegator" {
   scope                = azurerm_storage_account.data.id
   role_definition_name = "Storage Blob Delegator"

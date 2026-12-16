@@ -58,6 +58,14 @@ run "defender_plans_are_standard" {
     condition     = alltrue([for p in values(azurerm_security_center_subscription_pricing.this) : p.tier == "Standard"])
     error_message = "Defender plans must be on the Standard tier."
   }
+  assert {
+    condition     = azurerm_security_center_subscription_pricing.this["StorageAccounts"].subplan == "DefenderForStorageV2" && contains([for e in azurerm_security_center_subscription_pricing.this["StorageAccounts"].extension : e.name], "OnUploadMalwareScanning") && contains([for e in azurerm_security_center_subscription_pricing.this["StorageAccounts"].extension : e.name], "SensitiveDataDiscovery")
+    error_message = "Defender for Storage must use the V2 subplan with on-upload malware scanning explicitly extended on - Standard tier alone does not guarantee scanning."
+  }
+  assert {
+    condition     = azurerm_security_center_storage_defender.landing.override_subscription_settings_enabled == true && azurerm_security_center_storage_defender.landing.malware_scanning_on_upload_enabled == true && azurerm_security_center_storage_defender.landing.sensitive_data_discovery_enabled == true
+    error_message = "The landing account must override subscription settings to publish scan results to the Event Grid topic that gates the router."
+  }
 }
 
 run "resources_are_tagged_and_in_the_right_region" {

@@ -51,6 +51,10 @@ resource "azurerm_storage_management_policy" "landing" {
 #               Archive tier after 90 idle days. Nothing deletes from here;
 #               retention of archive contents follows the same horizon as
 #               `raw` and is an application/operator decision, not a timer.
+#   quarantine- malware-flagged originals moved by the router (see
+#               storage_data.tf). Investigation holding only: expire after
+#               90 days so a malicious blob cannot silently become a
+#               permanent resident, malicious or not.
 resource "azurerm_storage_management_policy" "data" {
   storage_account_id = azurerm_storage_account.data.id
 
@@ -67,6 +71,22 @@ resource "azurerm_storage_management_policy" "data" {
       base_blob {
         tier_to_cool_after_days_since_modification_greater_than    = 30
         delete_after_days_since_modification_greater_than          = 180
+      }
+    }
+  }
+
+  rule {
+    name    = "quarantine-expire"
+    enabled = true
+
+    filters {
+      prefix_match = ["quarantine/"]
+      blob_types   = ["blockBlob"]
+    }
+
+    actions {
+      base_blob {
+        delete_after_days_since_modification_greater_than = 90
       }
     }
   }

@@ -83,7 +83,8 @@
   <h2>Follow one file</h2>
   <ol>
     <li><b>Arrive</b> - push partner uploads over SFTP into <code>landing-&lt;partner&gt;</code>; pull partner is fetched by the collector CronJob through the NAT egress IP partners allow-list.</li>
-    <li><b>Register</b> - `BlobCreated` fires through Event Grid to Service Bus <code>file-received</code>; the router records <b>RECEIVED</b>, hashes the file (sha256) and compares it against the <code>sha256</code> column in PostgreSQL (unique per partner; previously processed hash = duplicate, skipped), then copies the original to <code>raw/&lt;partner&gt;/&lt;sha256&gt;/...</code> (hash-keyed, idempotent) and purges landing.</li>
+    <li><b>Register</b> - <code>BlobCreated</code> fires through Event Grid to Service Bus <code>file-received</code>; the router only records <b>RECEIVED</b> (partner, blob URI + ETag) and stops, while Defender scans the landing blob in parallel.</li>
+    <li><b>Release on clean scan</b> - a clean <code>MalwareScanningResult</code> verdict releases the copy: hash (sha256 vs PostgreSQL, unique per partner; previously processed hash = duplicate, skipped), copy to <code>raw/&lt;partner&gt;/&lt;sha256&gt;/...</code> (hash-keyed, idempotent, WORM), purge landing. A malicious verdict instead marks <code>FAILED</code> and moves the blob to <code>quarantine/</code> - never <code>raw/</code>, never processed.</li>
     <li><b>Route</b> - registers → <code>parse</code>; ZIPs → <code>unzip</code>, whose children become tracked files of their own.</li>
     <li><b>Process</b> - KEDA-scaled workers: CSV/XLSX validate → staging → idempotent merge; PDFs → Document Intelligence → key figures with confidence scores.</li>
     <li><b>Finish or fail loudly</b> - success marks <b>LOADED</b>; retries exhaust into the DLQ and the failure handler marks <b>FAILED + reason</b> (low PDF confidence included). Parent ZIP status rolls up from children.</li>
@@ -126,7 +127,7 @@
     <tr><td>Ingress</td><td>AGC terminates TLS (:443, cert from Key Vault via CSI sync); WAF in Prevention mode + Default Rule Set; AGC→pod (and assistant→api in-cluster) plaintext inside the VNet, pods accept ingress only from AGC (NetworkPolicies)</td></tr>
     <tr><td>Identity</td><td>Entra-only everywhere: no storage keys, no SAS keys, no DB passwords, no local AKS accounts; Conditional Access blocks the ops group outside trusted ranges</td></tr>
     <tr><td>Workload blast radius</td><td>Least privilege for each workload: every identity is scoped to exactly the queues, containers and services it needs - extractor cannot write <code>raw</code>; failure-handler can only peek DLQs and mark files FAILED, with no storage or send rights; API is read-only on storage and can only enqueue reprocess; assistant can only call the OAI model and read API tools; router cannot read <code>extracted</code> output</td></tr>
-    <tr><td>Data protection</td><td><code>raw</code> is WORM-locked (irreversible); Defender for Storage (malware scan), Containers and Key Vault; PostgreSQL zone-redundant High Availability (HA), 21-day Point-In-Time Recovery backups, Entra-only auth</td></tr>
+    <tr><td>Data protection</td><td><code>raw</code> is WORM-locked (irreversible); Defender for Storage (malware scan verdict gates the <code>raw/</code> copy; malicious blobs go to <code>quarantine/</code>, never WORM), Containers and Key Vault; PostgreSQL zone-redundant High Availability (HA), 21-day Point-In-Time Recovery backups, Entra-only auth</td></tr>
   </table>
 </section>
 

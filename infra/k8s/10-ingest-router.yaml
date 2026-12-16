@@ -1,14 +1,29 @@
 # Ingest router: the pipeline's front door after Event Grid.
 #
-# Consumes file-received (+ reprocess), creates the file record (RECEIVED) in
-# PostgreSQL with sha256 dedupe, copies the original landing-<slug> -> raw/
-# (WORM), purges the landing copy, and routes by file type: registers to
-# `parse`, ZIPs to `unzip`. Always on: a ScaledObject with minReplicaCount 1
-# keeps one replica warm so a burst starts copying immediately rather than
-# after a cold scale-from-zero.
+# Two phases, two queues - BlobCreated alone never moves a file:
 #
-# Identity: router (Storage Blob Data Contributor on landing + raw,
-# Service Bus receive on file-received/reprocess, send on unzip).
+#   Intake (file-received): creates the file record (RECEIVED) in
+#   PostgreSQL with partner (from the container), blob URI and ETag, and
+#   stops. No blob read, no copy, no routing.
+#
+#   Release (scan-results, Defender verdict for the same URI + ETag):
+#   clean -> hash (sha256 dedupe against PostgreSQL, unique per partner),
+#   copy landing-<slug> -> raw/ (WORM, hash-keyed idempotent name), purge
+#   the landing copy, route by file type (registers to `parse`, ZIPs to
+#   `unzip`). Malicious -> mark FAILED with the malware reason and move
+#   the blob landing -> quarantine/ (never raw/, never routed, never
+#   downloadable as a normal original). Not-scanned/transient verdicts
+#   stay pending for retry; a sweep fails records with no verdict after
+#   the scan deadline (application logic). Reprocess re-releases files
+#   already copied clean; malicious files stay failed.
+#
+# Always on: a ScaledObject with minReplicaCount 1 keeps one replica warm
+# so arrivals start recording immediately rather than after a cold
+# scale-from-zero.
+#
+# Identity: router (Storage Blob Data Contributor on landing + raw +
+# quarantine, Service Bus receive on file-received/scan-results/reprocess,
+# send on unzip).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -91,7 +106,7 @@ spec:
         - name: tmp
           emptyDir: {}
 ---
-# KEDA: scale the router with file-received + reprocess depth, never to zero.
+# KEDA: scale the router with file-received + scan-results depth, never to zero.
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:
@@ -111,6 +126,13 @@ spec:
       metadata:
         namespaceFromEnv: SERVICEBUS_HOST
         queueName: file-received
+        messageCount: "5"
+      authenticationRef:
+        name: keda-azure-workload-identity
+    - type: azure-servicebus
+      metadata:
+        namespaceFromEnv: SERVICEBUS_HOST
+        queueName: scan-results
         messageCount: "5"
       authenticationRef:
         name: keda-azure-workload-identity
